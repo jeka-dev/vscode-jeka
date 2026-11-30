@@ -3,3 +3,4 @@ out/
 *.vsix
 .vscode-test/
 .idea/
+.claude/settings.local.json

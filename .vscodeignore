@@ -9,3 +9,4 @@ tsconfig.json
 CLAUDE.md
 .gitignore
 node_modules/**
+.claude/**
