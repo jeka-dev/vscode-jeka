@@ -201,11 +201,29 @@ export class SyncService implements vscode.Disposable {
         try {
             if (newProject) {
                 await vscode.commands.executeCommand('java.project.import');
+                void this.offerJavaWorkspaceClean(path.basename(baseDir));
             } else {
                 await vscode.commands.executeCommand('java.projectConfiguration.update', classpath);
             }
         } catch {
             // Commands differ between versions of the Java extension: its file watchers do the job anyway
+        }
+    }
+
+    /**
+     * Before its first sync, a base has no .project: the Java extension may then have made an 'invisible project'
+     * of it, guessing source folders from the opened files (e.g. jeka-src/app instead of jeka-src). That project
+     * survives the import of the Eclipse project and keeps claiming some files, which then miss the classpath.
+     * Only a clean of the Java extension workspace removes it.
+     */
+    private async offerJavaWorkspaceClean(name: string) {
+        const clean = 'Clean Java Workspace';
+        const choice = await vscode.window.showInformationMessage(
+            `JeKa: ${name} is now a Java project. If the Java extension still reports unresolved imports in some ` +
+            'files, clean its workspace (VS Code reloads; your files are not touched).', clean);
+        if (choice === clean) {
+            // 'true' skips the confirmation of the Java extension: the user just confirmed
+            await vscode.commands.executeCommand('java.clean.workspace', true);
         }
     }
 }
