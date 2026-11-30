@@ -22,6 +22,42 @@ export function isJekaBase(dir: string): boolean {
         || isFile(path.join(dir, 'jeka.ps1'));
 }
 
+/**
+ * Whether the base is a project configured in code rather than in properties, as with older JeKa versions where a
+ * jeka-src KBean injects ProjectKBean, or a base with a Maven-like 'src/main' layout.
+ */
+export function looksLikeProject(baseDir: string): boolean {
+    if (isDir(path.join(baseDir, 'src', 'main'))) {
+        return true;
+    }
+    const visit = (dir: string, depth: number): boolean => {
+        let entries: fs.Dirent[];
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+            return false;
+        }
+        for (const entry of entries) {
+            const file = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (depth < 8 && visit(file, depth + 1)) {
+                    return true;
+                }
+            } else if (/\.(java|kt)$/.test(entry.name)) {
+                try {
+                    if (/\bProjectKBean\b/.test(fs.readFileSync(file, 'utf8'))) {
+                        return true;
+                    }
+                } catch {
+                    // ignore unreadable files
+                }
+            }
+        }
+        return false;
+    };
+    return visit(path.join(baseDir, JEKA_SRC_DIR), 0);
+}
+
 export function isDir(file: string): boolean {
     try {
         return fs.statSync(file).isDirectory();

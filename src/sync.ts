@@ -7,7 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { completeJekaSrcEclipseFiles } from './core/eclipse';
+import { completeJekaSrcEclipseFiles, hasJekaClasspath } from './core/eclipse';
 import { DEPENDENCIES_TXT_FILE, JEKA_SRC_DIR, PROJECT_DEPS_FILE } from './core/locations';
 import { PROPERTIES_FILE } from './core/properties';
 import { JekaRunner } from './runner';
@@ -169,7 +169,15 @@ export class SyncService implements vscode.Disposable {
         this.pendingBases.delete(baseDir);
         this.updateStatus();
         if (ide === 'eclipse') {
-            if (completeJekaSrcEclipseFiles(baseDir, !hadDotProject)) {
+            if (this.workspace.moduleKind(baseDir) === 'project') {
+                // A jeka-src only .classpath would lack the project dependencies: better tell than hide it
+                if (!hasJekaClasspath(baseDir)) {
+                    this.runner.output.appendLine(`'eclipse: sync' wrote no .classpath for project ${baseDir}`);
+                    void vscode.window.showWarningMessage(
+                        `JeKa sync of ${name} produced no .classpath: Java code won't see the project dependencies.`,
+                        'Show Output').then(choice => choice && this.runner.output.show(true));
+                }
+            } else if (completeJekaSrcEclipseFiles(baseDir, !hadDotProject)) {
                 this.runner.output.appendLine(`Generated .classpath for jeka-src in ${baseDir}`);
             }
             await this.notifyJavaExtension(baseDir, !hadDotProject);

@@ -7,7 +7,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { BaseLocation, baseDirOf, childBaseDirs, findBaseDirs, locate, samePath } from './core/bases';
+import { BaseLocation, baseDirOf, childBaseDirs, findBaseDirs, locate, looksLikeProject, samePath } from './core/bases';
 import {
     InitKBeans, KBeanDoc, KBeanInfo, kbeanName, kbeanNameMatches, parseDocMd, parseSource, readCachedKBeanClasses,
     readInitKBeans, selectKBeans,
@@ -241,7 +241,7 @@ export class JekaWorkspace implements vscode.Disposable {
         if (uses(BASE_KBEAN)) {
             return 'base';
         }
-        if (fs.existsSync(path.join(baseDir, PROJECT_DEPS_FILE))) {
+        if (fs.existsSync(path.join(baseDir, PROJECT_DEPS_FILE)) || looksLikeProject(baseDir)) {
             return 'project';
         }
         if (fs.existsSync(path.join(baseDir, JEKA_SRC_DIR))) {

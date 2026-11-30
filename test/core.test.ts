@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, it } from 'node:test';
-import { childBaseDirs, findBaseDirs, isJekaBase, locate } from '../src/core/bases';
+import { childBaseDirs, findBaseDirs, isJekaBase, locate, looksLikeProject } from '../src/core/bases';
 import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
 import { dependencyLabel, parseDependencyTrees } from '../src/core/depTree';
 import { matchField, parseKBeanKey } from '../src/core/keys';
@@ -18,7 +18,7 @@ import {
 } from '../src/core/properties';
 import { findStandardProperty, isCoordinatesKey } from '../src/core/standardProperties';
 import { resolveTemplateArgs } from '../src/core/templates';
-import { completeJekaSrcEclipseFiles, JAVA_NATURE, readJekaSrcClasspath } from '../src/core/eclipse';
+import { completeJekaSrcEclipseFiles, hasJekaClasspath, JAVA_NATURE, readJekaSrcClasspath } from '../src/core/eclipse';
 
 const FIXTURES = path.join(__dirname, '..', '..', 'test', 'fixtures');
 
@@ -158,6 +158,18 @@ describe('bases', () => {
         assert.equal(location.childRelativePath, 'libs/a');
         assert.equal(locate(root, findBaseDirs(root)).childRelativePath, undefined);
         assert.equal(isJekaBase(path.join(root, 'libs', 'notabase')), false);
+    });
+
+    it('recognizes projects configured in code', () => {
+        const root = tempDir();
+        write(path.join(root, 'injected', 'jeka-src', 'Build.java'),
+            'class Build extends KBean { @JkInjectRunbase ProjectKBean projectKBean; }');
+        write(path.join(root, 'layout', 'jeka-src', 'Build.java'), 'class Build extends KBean {}');
+        write(path.join(root, 'layout', 'src', 'main', 'java', 'App.java'), 'class App {}');
+        write(path.join(root, 'script', 'jeka-src', 'Script.java'), 'class Script extends KBean {}');
+        assert.ok(looksLikeProject(path.join(root, 'injected')));
+        assert.ok(looksLikeProject(path.join(root, 'layout')));
+        assert.ok(!looksLikeProject(path.join(root, 'script')));
     });
 });
 
@@ -476,5 +488,15 @@ describe('eclipse files for jeka-src bases', () => {
         write(path.join(root, '.project'), '<projectDescription>mine</projectDescription>');
         assert.ok(!completeJekaSrcEclipseFiles(root, false));
         assert.ok(!fs.existsSync(path.join(root, '.classpath')));
+    });
+
+    it('tells a JeKa .classpath from a generated one', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka-src', 'Script.java'), 'class Script {}');
+        assert.ok(!hasJekaClasspath(root));
+        completeJekaSrcEclipseFiles(root, true);
+        assert.ok(!hasJekaClasspath(root));
+        write(path.join(root, '.classpath'), '<classpath></classpath>');
+        assert.ok(hasJekaClasspath(root));
     });
 });
