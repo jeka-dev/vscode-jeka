@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import {
     dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, DependencyTrees, dependencyLabel,
-    parseDependencyTrees, purposeDisplay, ResolvedDependency, withJekaSrcPurpose,
+    hasBaseDepTreeAsXml, parseDependencyTrees, purposeDisplay, ResolvedDependency, withJekaSrcPurpose,
 } from './core/depTree';
 import { readJekaSrcClasspath } from './core/eclipse';
 import { KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, Location, simpleName } from './core/kbeans';
@@ -406,30 +406,40 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
             title: `Resolving dependencies of ${path.basename(node.baseDir)}`,
         }, async () => {
             if (node.moduleKind !== 'project') {
-                return this.runDepTree(node.baseDir, 'base:');
+                return this.baseTrees(node.baseDir);
             }
             const projectTrees = await this.runDepTree(node.baseDir, 'project:');
             if (projectTrees instanceof Error) {
                 return projectTrees;
             }
-            let jekaSrcTrees = await this.runDepTree(node.baseDir, 'base:');
-            if (jekaSrcTrees instanceof Error) {
-                // 'base: depTreeAsXml' appeared in JeKa 0.11.73: before, use the classpath of the last jeka-src
-                // compilation, flat
-                const fromCache = dependenciesFromClasspath(readJekaSrcClasspath(node.baseDir));
-                if (fromCache.length > 0) {
-                    this.runner.output.appendLine('Showing the jeka-src classpath of the last JeKa run instead.');
-                    jekaSrcTrees = { byPurpose: new Map([['full', fromCache]]) };
-                }
-            }
-            return withJekaSrcPurpose(projectTrees, jekaSrcTrees);
+            return withJekaSrcPurpose(projectTrees, await this.baseTrees(node.baseDir));
         });
     }
 
-    private async runDepTree(baseDir: string, kbean: string): Promise<DependencyTrees | Error> {
+    /**
+     * Trees of 'base: depTreeAsXml'. This command appeared in JeKa 0.11.73: before, and when it fails, the
+     * classpath of the last jeka-src compilation is used as 'full' purpose, flat. As this fallback is expected,
+     * the command runs silently and its error is only reported if there is no fallback.
+     */
+    private async baseTrees(baseDir: string): Promise<DependencyTrees | Error> {
+        const supported = hasBaseDepTreeAsXml(this.workspace.properties(baseDir).get('jeka.version'));
+        const trees = supported ? await this.runDepTree(baseDir, 'base:', true) : undefined;
+        if (trees && !(trees instanceof Error)) {
+            return trees;
+        }
+        const fromCache = dependenciesFromClasspath(readJekaSrcClasspath(baseDir));
+        if (fromCache.length > 0) {
+            return { byPurpose: new Map([['full', fromCache]]) };
+        }
+        return trees ?? new Error('This JeKa version has no \'base: depTreeAsXml\' (0.11.73+), and JeKa has not '
+            + 'compiled jeka-src yet: run JeKa once to list the jeka-src classpath.');
+    }
+
+    private async runDepTree(baseDir: string, kbean: string, silent = false): Promise<DependencyTrees | Error> {
         const outputFile = path.join(os.tmpdir(), `jeka-dep-tree-${process.pid}-${Date.now()}.xml`);
         try {
-            const result = await this.runner.runCaptured(baseDir, [kbean, 'depTreeAsXml', `outputFile=${outputFile}`]);
+            const result = await this.runner.runCaptured(baseDir, [kbean, 'depTreeAsXml', `outputFile=${outputFile}`],
+                { silent });
             if (!result) {
                 return new Error('No jeka script found');
             }

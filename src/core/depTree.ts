@@ -41,6 +41,19 @@ export function dependenciesFromClasspath(entries: string[]): ResolvedDependency
     return result;
 }
 
+/**
+ * Whether the JeKa version of a base ('jeka.version' property) has 'base: depTreeAsXml', added in 0.11.73.
+ * Unknown versions (unset, '.', snapshots of branches) are assumed to have it.
+ */
+export function hasBaseDepTreeAsXml(jekaVersion: string | undefined): boolean {
+    const m = /^\s*(\d+)\.(\d+)\.(\d+)/.exec(jekaVersion ?? '');
+    if (!m) {
+        return true;
+    }
+    const [major, minor, patch] = [m[1], m[2], m[3]].map(Number);
+    return major !== 0 || minor > 11 || (minor === 11 && patch >= 73);
+}
+
 /** Purpose of the jeka-src classpath, added to the ones of projects. */
 export const JEKA_SRC_PURPOSE = 'jeka-src';
 

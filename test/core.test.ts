@@ -6,8 +6,8 @@ import { describe, it } from 'node:test';
 import { childBaseDirs, findBaseDirs, isJekaBase, locate, looksLikeProject } from '../src/core/bases';
 import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
 import {
-    dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, dependencyLabel, parseDependencyTrees,
-    purposeDisplay, withJekaSrcPurpose,
+    dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, dependencyLabel, hasBaseDepTreeAsXml,
+    parseDependencyTrees, purposeDisplay, withJekaSrcPurpose,
 } from '../src/core/depTree';
 import { matchField, parseKBeanKey } from '../src/core/keys';
 import {
@@ -455,6 +455,18 @@ describe('dependency trees', () => {
         ]);
         assert.deepEqual(deps.map(dependencyLabel), ['com.google.code.gson:gson:2.11.0', 'dev.jeka:springboot-plugin:0.11.71']);
         assert.equal(dependencyDescription(deps[0]), undefined);
+    });
+
+    it('knows which JeKa versions have base: depTreeAsXml', () => {
+        assert.ok(!hasBaseDepTreeAsXml('0.11.0'));
+        assert.ok(!hasBaseDepTreeAsXml('0.11.71'));
+        assert.ok(!hasBaseDepTreeAsXml('0.10.45'));
+        assert.ok(hasBaseDepTreeAsXml('0.11.73'));
+        assert.ok(hasBaseDepTreeAsXml('0.12.0'));
+        assert.ok(hasBaseDepTreeAsXml('1.0.0'));
+        assert.ok(hasBaseDepTreeAsXml(undefined));
+        assert.ok(hasBaseDepTreeAsXml('.'));
+        assert.ok(hasBaseDepTreeAsXml('master-SNAPSHOT'));
     });
 
     it('labels purposes as the IntelliJ plugin does', () => {
