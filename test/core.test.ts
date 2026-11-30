@@ -6,8 +6,8 @@ import { describe, it } from 'node:test';
 import { childBaseDirs, findBaseDirs, isJekaBase, locate, looksLikeProject } from '../src/core/bases';
 import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
 import {
-    dependenciesTooltip, dependencyDescription, dependencyLabel, parseDependencyTrees, purposeDisplay,
-    withJekaSrcPurpose,
+    dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, dependencyLabel, parseDependencyTrees,
+    purposeDisplay, withJekaSrcPurpose,
 } from '../src/core/depTree';
 import { matchField, parseKBeanKey } from '../src/core/keys';
 import {
@@ -443,6 +443,18 @@ describe('dependency trees', () => {
         assert.equal(failed.errorByPurpose!.get('jeka-src'), 'Unmatched arguments');
         assert.equal(failed.byPurpose.get('compile')!.length, 1);
         assert.equal(purposeDisplay('jeka-src').label, 'jeka-src');
+    });
+
+    it('reads dependencies from a jeka-src classpath', () => {
+        const deps = dependenciesFromClasspath([
+            'C:\\Users\\me\\.jeka\\cache\\repo\\com.google.code.gson\\gson\\jars\\gson-2.11.0.jar',
+            '/home/me/.jeka/cache/repo/dev.jeka/springboot-plugin/jars/springboot-plugin-0.11.71.jar',
+            '/home/me/.jeka/cache/repo/dev.jeka/springboot-plugin/jars/springboot-plugin-0.11.71-sources.jar',
+            '/home/me/.jeka/cache/distributions/0.11.71/bin/dev.jeka.jeka-core.jar',
+            '/work/lib/local.jar',
+        ]);
+        assert.deepEqual(deps.map(dependencyLabel), ['com.google.code.gson:gson:2.11.0', 'dev.jeka:springboot-plugin:0.11.71']);
+        assert.equal(dependencyDescription(deps[0]), undefined);
     });
 
     it('labels purposes as the IntelliJ plugin does', () => {

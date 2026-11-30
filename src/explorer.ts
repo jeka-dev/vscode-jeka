@@ -8,9 +8,10 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import {
-    dependenciesTooltip, dependencyDescription, DependencyTrees, dependencyLabel, parseDependencyTrees, purposeDisplay,
-    ResolvedDependency, withJekaSrcPurpose,
+    dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, DependencyTrees, dependencyLabel,
+    parseDependencyTrees, purposeDisplay, ResolvedDependency, withJekaSrcPurpose,
 } from './core/depTree';
+import { readJekaSrcClasspath } from './core/eclipse';
 import { KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, Location, simpleName } from './core/kbeans';
 import { cmdShorthands, CMD_PREFIX, kbeansDeclaredInProperties, parsePropertyEntries, PROPERTIES_FILE } from './core/properties';
 import { JekaRunner } from './runner';
@@ -411,7 +412,17 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
             if (projectTrees instanceof Error) {
                 return projectTrees;
             }
-            return withJekaSrcPurpose(projectTrees, await this.runDepTree(node.baseDir, 'base:'));
+            let jekaSrcTrees = await this.runDepTree(node.baseDir, 'base:');
+            if (jekaSrcTrees instanceof Error) {
+                // 'base: depTreeAsXml' appeared in JeKa 0.11.73: before, use the classpath of the last jeka-src
+                // compilation, flat
+                const fromCache = dependenciesFromClasspath(readJekaSrcClasspath(node.baseDir));
+                if (fromCache.length > 0) {
+                    this.runner.output.appendLine('Showing the jeka-src classpath of the last JeKa run instead.');
+                    jekaSrcTrees = { byPurpose: new Map([['full', fromCache]]) };
+                }
+            }
+            return withJekaSrcPurpose(projectTrees, jekaSrcTrees);
         });
     }
 

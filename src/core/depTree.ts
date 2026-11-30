@@ -20,6 +20,27 @@ export interface DependencyTrees {
     errorByPurpose?: Map<string, string>;
 }
 
+/**
+ * Dependencies of a classpath, as JeKa writes it in .jeka-work/jeka-src-classpath.txt: jars of JeKa's cache repo,
+ * '<repo>/<group>/<artifact>/jars/<artifact>-<version>.jar', give module coordinates. Other entries (local jars,
+ * the JeKa distribution) and sources or javadoc jars are skipped. Without tree, as the classpath is flat.
+ */
+export function dependenciesFromClasspath(entries: string[]): ResolvedDependency[] {
+    const result: ResolvedDependency[] = [];
+    for (const entry of entries) {
+        const m = /\/repo\/([^/]+)\/([^/]+)\/jars\/([^/]+)\.jar$/.exec(entry.replace(/\\/g, '/'));
+        if (!m || !m[3].startsWith(m[2] + '-') || /-(sources|javadoc)$/.test(m[3])) {
+            continue;
+        }
+        const version = m[3].substring(m[2].length + 1);
+        const moduleId = `${m[1]}:${m[2]}`;
+        if (!result.some(dep => dep.moduleId === moduleId)) {
+            result.push({ moduleId, declaredVersion: version, resolvedVersion: version, evicted: false, children: [] });
+        }
+    }
+    return result;
+}
+
 /** Purpose of the jeka-src classpath, added to the ones of projects. */
 export const JEKA_SRC_PURPOSE = 'jeka-src';
 
