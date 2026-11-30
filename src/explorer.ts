@@ -7,7 +7,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { DependencyTrees, dependencyLabel, parseDependencyTrees, ResolvedDependency } from './core/depTree';
+import {
+    dependenciesTooltip, dependencyDescription, DependencyTrees, dependencyLabel, parseDependencyTrees, purposeDisplay,
+    ResolvedDependency,
+} from './core/depTree';
 import { KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, Location, simpleName } from './core/kbeans';
 import { cmdShorthands, CMD_PREFIX, kbeansDeclaredInProperties, parsePropertyEntries, PROPERTIES_FILE } from './core/properties';
 import { JekaRunner } from './runner';
@@ -234,16 +237,16 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
             case 'deps': {
                 const item = new vscode.TreeItem('Dependencies', vscode.TreeItemCollapsibleState.Collapsed);
                 item.iconPath = this.icon('dependencies.svg');
-                item.tooltip = node.moduleKind === 'project'
-                    ? 'Compile, runtime and test dependencies, resolved by JeKa'
-                    : 'Exported dependencies, and full classpath of jeka-src, resolved by JeKa';
+                item.tooltip = dependenciesTooltip(node.moduleKind);
                 item.contextValue = 'deps';
                 return item;
             }
             case 'purpose': {
-                const item = new vscode.TreeItem(node.purpose, node.dependencies.length
+                const display = purposeDisplay(node.purpose);
+                const item = new vscode.TreeItem(display.label, node.dependencies.length
                     ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-                item.description = `${node.dependencies.length}`;
+                item.description = `(${node.dependencies.length})`;
+                item.tooltip = display.tooltip;
                 item.iconPath = new vscode.ThemeIcon('folder');
                 return item;
             }
@@ -251,9 +254,7 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
                 const dep = node.dependency;
                 const item = new vscode.TreeItem(dependencyLabel(dep), dep.children.length
                     ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-                if (dep.evicted) {
-                    item.description = 'evicted';
-                }
+                item.description = dependencyDescription(dep);
                 item.iconPath = new vscode.ThemeIcon(dep.evicted ? 'circle-slash' : 'package');
                 item.contextValue = 'dependency';
                 return item;

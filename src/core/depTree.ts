@@ -97,21 +97,65 @@ function dependenciesOf(parent: XmlElement): ResolvedDependency[] {
     return result;
 }
 
-/**
- * Display label of a dependency: 'group:name:version', mentioning the declared version when it differs
- * from the resolved one.
+/*
+ * Labels and tooltips of the dependency tree, as the IntelliJ plugin displays them (DependenciesNode,
+ * DependencyTreeService.ModuleKind).
  */
+
+/** Tooltip of the 'Dependencies' node of a module. */
+export function dependenciesTooltip(moduleKind: 'project' | 'base'): string {
+    return 'Dependencies resolved by JeKa: ' + (moduleKind === 'project'
+        ? 'compile, runtime and test dependencies, and jeka-src classpath'
+        : 'exported dependencies, and full jeka-src classpath');
+}
+
+export interface PurposeDisplay {
+    label: string;
+    tooltip?: string;
+}
+
+// By purpose name, as written by JeKa
+const PURPOSES = new Map<string, PurposeDisplay>([
+    ['jeka-src', {
+        label: 'jeka-src',
+        tooltip: 'Classpath of jeka-src: dependencies declared with @JkDep in jeka-src code, '
+            + 'and in jeka.classpath property',
+    }],
+    ['compile', { label: 'compile', tooltip: 'Dependencies needed to compile the main sources' }],
+    ['runtime', {
+        label: 'runtime',
+        tooltip: 'Dependencies needed to run the application, and embedded in the packaged application',
+    }],
+    ['test', { label: 'test', tooltip: 'Dependencies needed to compile and run the tests' }],
+    ['exported', {
+        label: 'runtime',
+        tooltip: 'Dependencies needed to run the application hosted in jeka-src, and embedded when '
+            + 'packing it. Private dependencies, declared in packages starting with \'_\', are excluded',
+    }],
+    ['full', {
+        label: 'full',
+        tooltip: 'Classpath of jeka-src: dependencies of the application plus private dependencies, '
+            + 'declared in packages starting with \'_\', and in jeka.classpath property',
+    }],
+]);
+
+/** Label and tooltip of the node of a purpose (compile, runtime, test, exported, full...). */
+export function purposeDisplay(purpose: string): PurposeDisplay {
+    return PURPOSES.get(purpose) ?? { label: purpose };
+}
+
+/** Label of a dependency: 'group:name:resolvedVersion'. */
 export function dependencyLabel(dep: ResolvedDependency): string {
-    let label = dep.moduleId;
-    const resolved = dep.resolvedVersion;
-    const declared = dep.declaredVersion;
-    if (resolved) {
-        label += ':' + resolved;
-        if (declared && declared !== resolved) {
-            label += ` (${declared})`;
-        }
-    } else if (declared) {
-        label += ':' + declared;
+    return dep.moduleId + ':' + (dep.resolvedVersion ?? '');
+}
+
+/** Grayed text following the label of a dependency, if any: '(evicted)' or '(<declared version> requested)'. */
+export function dependencyDescription(dep: ResolvedDependency): string | undefined {
+    if (dep.evicted) {
+        return '(evicted)';
     }
-    return label;
+    if (dep.declaredVersion && dep.declaredVersion !== (dep.resolvedVersion ?? '')) {
+        return `(${dep.declaredVersion} requested)`;
+    }
+    return undefined;
 }

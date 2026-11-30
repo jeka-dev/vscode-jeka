@@ -5,7 +5,9 @@ import * as path from 'path';
 import { describe, it } from 'node:test';
 import { childBaseDirs, findBaseDirs, isJekaBase, locate, looksLikeProject } from '../src/core/bases';
 import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
-import { dependencyLabel, parseDependencyTrees } from '../src/core/depTree';
+import {
+    dependenciesTooltip, dependencyDescription, dependencyLabel, parseDependencyTrees, purposeDisplay,
+} from '../src/core/depTree';
 import { matchField, parseKBeanKey } from '../src/core/keys';
 import {
     extractJkDoc, kbeanName, kbeanNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
@@ -371,7 +373,19 @@ describe('dependency trees', () => {
         const deps = trees.byPurpose.get('x')!;
         assert.equal(deps.length, 1);
         assert.ok(deps[0].evicted);
-        assert.equal(dependencyLabel(deps[0]), 'a:b:2.0 (1.0)');
+        assert.equal(dependencyLabel(deps[0]), 'a:b:2.0');
+        assert.equal(dependencyDescription(deps[0]), '(evicted)');
+        assert.equal(dependencyDescription({ ...deps[0], evicted: false }), '(1.0 requested)');
+        assert.equal(dependencyDescription({ ...deps[0], evicted: false, declaredVersion: '2.0' }), undefined);
+    });
+
+    it('labels purposes as the IntelliJ plugin does', () => {
+        assert.equal(purposeDisplay('exported').label, 'runtime');
+        assert.match(purposeDisplay('exported').tooltip!, /^Dependencies needed to run the application hosted/);
+        assert.equal(purposeDisplay('compile').tooltip, 'Dependencies needed to compile the main sources');
+        assert.deepEqual(purposeDisplay('other'), { label: 'other' });
+        assert.equal(dependenciesTooltip('base'),
+            'Dependencies resolved by JeKa: exported dependencies, and full jeka-src classpath');
     });
 });
 
