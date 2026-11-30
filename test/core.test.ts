@@ -1,0 +1,480 @@
+import * as assert from 'assert/strict';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { describe, it } from 'node:test';
+import { childBaseDirs, findBaseDirs, isJekaBase, locate } from '../src/core/bases';
+import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
+import { dependencyLabel, parseDependencyTrees } from '../src/core/depTree';
+import { matchField, parseKBeanKey } from '../src/core/keys';
+import {
+    extractJkDoc, kbeanName, kbeanNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
+    selectKBeans,
+} from '../src/core/kbeans';
+import { compareVersions, downloadRepos, findVersions, searchModules } from '../src/core/maven';
+import {
+    cmdShorthands, interpolate, JekaProperties, kbeansDeclaredInProperties, parsePropertyEntries, parseProperties,
+    readBaseProperties,
+} from '../src/core/properties';
+import { findStandardProperty, isCoordinatesKey } from '../src/core/standardProperties';
+import { resolveTemplateArgs } from '../src/core/templates';
+import { completeJekaSrcEclipseFiles, JAVA_NATURE, readJekaSrcClasspath } from '../src/core/eclipse';
+
+const FIXTURES = path.join(__dirname, '..', '..', 'test', 'fixtures');
+
+function tempDir(): string {
+    return fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-jeka-test-'));
+}
+
+function write(file: string, content = '') {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+}
+
+describe('properties', () => {
+
+    it('parses as java.util.Properties', () => {
+        const props = parseProperties([
+            '# comment',
+            '! other comment',
+            'a=1',
+            'b : 2',
+            'c 3',
+            '  d=multi \\',
+            '     line',
+            'e=\\u0041\\tb',
+            'f\\=g=h',
+            'empty=',
+        ].join('\n'));
+        assert.equal(props.get('a'), '1');
+        assert.equal(props.get('b'), '2');
+        assert.equal(props.get('c'), '3');
+        assert.equal(props.get('d'), 'multi line');
+        assert.equal(props.get('e'), 'A\tb');
+        assert.equal(props.get('f=g'), 'h');
+        assert.equal(props.get('empty'), '');
+        assert.equal(props.size, 7);
+    });
+
+    it('gives entry positions', () => {
+        const entries = parsePropertyEntries('\n  @project.version = 1.0\njeka.cmd.build=project: build \\\n  pack\n');
+        assert.equal(entries.length, 2);
+        assert.deepEqual([entries[0].line, entries[0].keyStart, entries[0].keyEnd], [1, 2, 18]);
+        assert.equal(entries[0].value, '1.0');
+        assert.equal(entries[1].line, 2);
+        assert.equal(entries[1].endLine, 3);
+        assert.equal(entries[1].value, 'project: build pack');
+    });
+
+    it('inherits parent properties, with _ and + keys', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka.properties'), [
+            'jeka.java.version=21',
+            '_jeka.child-bases=*',
+            'jeka.classpath=dev.jeka:springboot-plugin',
+            'shared=${jeka.java.version}-x',
+        ].join('\n'));
+        write(path.join(root, 'child', 'jeka.properties'), [
+            '+jeka.classpath=dev.jeka:jacoco-plugin',
+            'own=${shared}/${HOME_TEST_VAR}',
+            'unresolved=${nope}',
+        ].join('\n'));
+        const env = { HOME_TEST_VAR: 'env' };
+        const parent = readBaseProperties(root, { env, globalFile: path.join(root, 'none') });
+        assert.equal(parent.get('jeka.child-bases'), '*');
+        const child = readBaseProperties(path.join(root, 'child'), { env, globalFile: path.join(root, 'none') });
+        assert.equal(child.get('jeka.java.version'), '21');
+        assert.equal(child.get('jeka.child-bases'), undefined, 'underscore props apply to their own base only');
+        assert.equal(child.get('jeka.classpath'), 'dev.jeka:springboot-plugin dev.jeka:jacoco-plugin');
+        assert.equal(child.get('own'), '21-x/env');
+        assert.equal(child.get('unresolved'), '${nope}');
+    });
+
+    it('stops inheritance at a parent dir without jeka.properties', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka.properties'), 'a=1');
+        write(path.join(root, 'mid', 'nothing.txt'));
+        write(path.join(root, 'mid', 'child', 'jeka.properties'), 'b=2');
+        const props = readBaseProperties(path.join(root, 'mid', 'child'), { globalFile: path.join(root, 'none') });
+        assert.equal(props.get('a'), undefined);
+        assert.equal(props.get('b'), '2');
+    });
+
+    it('uses global properties as fallback', () => {
+        const root = tempDir();
+        write(path.join(root, 'global.properties'), 'jeka.repos.download=https://my.repo\na=global');
+        write(path.join(root, 'base', 'jeka.properties'), 'a=local');
+        const props = readBaseProperties(path.join(root, 'base'), { globalFile: path.join(root, 'global.properties') });
+        assert.equal(props.get('a'), 'local');
+        assert.equal(props.get('jeka.repos.download'), 'https://my.repo');
+    });
+
+    it('reads document content instead of files', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka.properties'), 'a=file');
+        const props = readBaseProperties(root, {
+            globalFile: path.join(root, 'none'),
+            contentOf: file => (file === path.join(root, 'jeka.properties') ? 'a=editor' : undefined),
+        });
+        assert.equal(props.get('a'), 'editor');
+    });
+
+    it('interpolates recursively', () => {
+        const values: Record<string, string> = { a: '${b}', b: 'c' };
+        assert.equal(interpolate('x${a}y', t => values[t]), 'xcy');
+    });
+
+    it('lists command shorthands and declared KBeans', () => {
+        const props = new JekaProperties(new Map([
+            ['jeka.cmd.build', 'project: build'],
+            ['jeka.cmd._append', '--verbose'],
+            ['jeka.cmd.a', 'base: test'],
+            ['@project', 'on'],
+            ['@docker', 'off'],
+            ['@project.version', '1'],
+            ['@springboot', ''],
+        ]));
+        assert.deepEqual([...cmdShorthands(props).keys()], ['a', 'build']);
+        assert.deepEqual(kbeansDeclaredInProperties(props).sort(), ['project', 'springboot']);
+    });
+});
+
+describe('bases', () => {
+
+    it('finds bases and child bases', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka.properties'), '_jeka.child-bases=libs/*, app');
+        write(path.join(root, 'libs', 'a', 'jeka.project.deps'), '[compile]');
+        write(path.join(root, 'libs', 'b', 'jeka-src', 'Build.java'), 'class Build {}');
+        write(path.join(root, 'libs', 'notabase', 'readme.txt'));
+        write(path.join(root, 'app', 'jeka.properties'), '');
+        write(path.join(root, 'node_modules', 'x', 'jeka.properties'), '');
+        const bases = findBaseDirs(root).map(dir => path.relative(root, dir)).sort();
+        assert.deepEqual(bases, ['', 'app', path.join('libs', 'a'), path.join('libs', 'b')]);
+        const children = childBaseDirs(root, readBaseProperties(root)).map(dir => path.relative(root, dir));
+        assert.deepEqual(children, [path.join('libs', 'a'), path.join('libs', 'b'), 'app']);
+        const location = locate(path.join(root, 'libs', 'a'), findBaseDirs(root));
+        assert.equal(location.runDir, path.resolve(root));
+        assert.equal(location.childRelativePath, 'libs/a');
+        assert.equal(locate(root, findBaseDirs(root)).childRelativePath, undefined);
+        assert.equal(isJekaBase(path.join(root, 'libs', 'notabase')), false);
+    });
+});
+
+describe('kbeans', () => {
+
+    it('names KBeans as JeKa does', () => {
+        assert.equal(kbeanName('dev.jeka.core.tool.builtins.project.ProjectKBean'), 'project');
+        assert.equal(kbeanName('Build'), 'build');
+        assert.equal(kbeanName('KBean'), 'kBean');
+        assert.ok(kbeanNameMatches('a.b.ProjectKBean', 'project'));
+        assert.ok(kbeanNameMatches('a.b.ProjectKBean', 'ProjectKBean'));
+        assert.ok(kbeanNameMatches('a.b.ProjectKBean', 'a.b.ProjectKBean'));
+        assert.ok(kbeanNameMatches('a.b.Build', 'build'));
+        assert.ok(!kbeanNameMatches('a.b.ProjectKBean', 'base'));
+    });
+
+    it('parses Java KBeans', () => {
+        const source = `
+package org.acme;
+
+import dev.jeka.core.tool.*;
+
+@JkDoc("Builds the " +
+       "application.")
+public class Build extends KBean {
+
+    @JkDoc("The name to greet")
+    public String name = "World";
+
+    public int count;
+
+    @JkDoc("Documented, not public")
+    boolean verbose;
+
+    public static final String CONSTANT = "x";
+
+    private String hidden;
+
+    @JkInject
+    ProjectKBean projectKBean;
+
+    public String notAField() { return "x"; }
+
+    @JkDoc("Says hello")
+    public void hello() {
+        String local = "{ not a brace }";  // { neither }
+        if (count > 0) {
+            System.out.println(local);
+        }
+    }
+
+    /* public void commented() {} */
+    public void run() throws Exception {
+    }
+
+    @Deprecated
+    public void old() {}
+
+    public void withParam(String x) {}
+
+    public static void staticMethod() {}
+
+    private void privateMethod() {}
+
+    public static class Nested {
+        public void notAKBeanMethod() {}
+    }
+}
+`;
+        const classes = parseJavaSource(source, '/x/Build.java');
+        const build = classes.find(c => c.className === 'org.acme.Build')!;
+        assert.equal(build.superClass, 'KBean');
+        assert.equal(build.doc, 'Builds the application.');
+        assert.deepEqual(build.methods.map(m => m.name), ['hello', 'run']);
+        assert.equal(build.methods[0].doc, 'Says hello');
+        assert.deepEqual(build.fields.map(f => f.name), ['name', 'count', 'verbose']);
+        assert.equal(build.fields[0].doc, 'The name to greet');
+        assert.equal(build.fields[0].type, 'String');
+        assert.equal(build.location.line, 7);
+        assert.ok(classes.some(c => c.className === 'org.acme.Build$Nested'));
+
+        const kbeans = selectKBeans(classes);
+        assert.equal(kbeans.length, 1);
+        assert.equal(kbeans[0].name, 'build');
+    });
+
+    it('resolves KBeans extending local or known classes', () => {
+        const a = parseJavaSource('public class Base extends KBean { public void a() {} }', 'A.java');
+        const b = parseJavaSource('public class Custom extends Base { public void b() {} }', 'B.java');
+        const c = parseJavaSource('public class Tpl extends ProjectKBean { public void c() {} }', 'C.java');
+        const d = parseJavaSource('public class NotBean extends Object { public void d() {} }', 'D.java');
+        const kbeans = selectKBeans([...a, ...b, ...c, ...d], ['dev.jeka.core.tool.builtins.project.ProjectKBean']);
+        assert.deepEqual(kbeans.map(k => k.name).sort(), ['base', 'custom', 'tpl']);
+        assert.deepEqual(kbeans.find(k => k.name === 'custom')!.methods.map(m => m.name), ['a', 'b']);
+    });
+
+    it('extracts JkDoc text', () => {
+        assert.equal(extractJkDoc('@JkDoc("a \\"b\\"")'), 'a "b"');
+        assert.equal(extractJkDoc('@JkDoc(value = "x", hide = true)'), 'x');
+        assert.equal(extractJkDoc('@JkDoc("""\n        Line 1\n          Line 2\n        """)'), 'Line 1\n  Line 2');
+        assert.equal(extractJkDoc('@Other("x")'), undefined);
+    });
+
+    it('parses Kotlin KBeans', () => {
+        const source = `
+package org.acme
+
+@JkDoc("Kotlin build")
+class Build : KBean() {
+
+    @JkDoc("Who to greet")
+    @JvmField
+    var name = "World"
+
+    private var hidden = 1
+
+    @JkDoc("Greets")
+    fun hello() {
+        println("Hello $name")
+    }
+
+    fun withArgs(x: String) {}
+
+    private fun secret() {}
+}
+`;
+        const kbeans = selectKBeans(parseKotlinSource(source, 'Build.kt'));
+        assert.equal(kbeans.length, 1);
+        assert.equal(kbeans[0].className, 'org.acme.Build');
+        assert.equal(kbeans[0].doc, 'Kotlin build');
+        assert.deepEqual(kbeans[0].methods.map(m => m.name), ['hello']);
+        assert.equal(kbeans[0].methods[0].doc, 'Greets');
+        assert.deepEqual(kbeans[0].fields.map(f => f.name), ['name']);
+    });
+
+    it('parses --doc-md output', () => {
+        const doc = parseDocMd(fs.readFileSync(path.join(FIXTURES, 'project-doc.md'), 'utf8'));
+        assert.ok(doc.doc?.startsWith('Manages the build and execution of a JVM project.'));
+        assert.ok(doc.methods.some(m => m.name === 'build' && m.doc?.startsWith('Runs a full build')));
+        assert.ok(doc.methods.some(m => m.name === 'depTreeAsXml'));
+        const jarType = doc.fields.find(f => f.name === 'pack.jarType');
+        assert.ok(jarType);
+        assert.equal(jarType!.type, 'enum:JkProjectPackaging$JarType');
+        const shade = doc.fields.find(f => f.name === 'pack.shadeJarClassifier')!;
+        assert.ok(shade.doc!.includes('\n'), '<br/> becomes a line break');
+        assert.ok(!doc.fields.some(f => f.name === 'Field'));
+    });
+
+    it('reads the KBean init store', () => {
+        const root = tempDir();
+        write(path.join(root, '.jeka-work', 'kbeans-init.txt'),
+            '#KBean init store\ndefault=\ninvolved=a.ProjectKBean,b.Other\n');
+        const init = readInitKBeans(root);
+        assert.equal(init.defaultClassName, undefined);
+        assert.deepEqual(init.involvedClassNames, ['a.ProjectKBean', 'b.Other']);
+        assert.deepEqual(readInitKBeans(path.join(root, 'none')).involvedClassNames, []);
+    });
+});
+
+describe('keys', () => {
+
+    it('parses KBean keys and matches fields', () => {
+        assert.deepEqual(parseKBeanKey('@project'), { bean: 'project' });
+        assert.deepEqual(parseKBeanKey('_@project.pack.jarType'), { bean: 'project', fieldPath: 'pack.jarType' });
+        assert.equal(parseKBeanKey('jeka.version'), undefined);
+        const fields = [{ name: 'pack.jarType' }, { name: 'preset' }, { name: 'phones' }];
+        assert.equal(matchField(fields, 'pack.jarType')?.name, 'pack.jarType');
+        assert.equal(matchField(fields, 'preset.0')?.name, 'preset');
+        assert.equal(matchField(fields, 'phones.home')?.name, 'phones');
+        assert.equal(matchField(fields, 'unknown'), undefined);
+    });
+
+    it('knows standard and coordinate properties', () => {
+        assert.ok(findStandardProperty('jeka.jdk.21'));
+        assert.ok(findStandardProperty('jeka.repos.download.headers.X-Token'));
+        assert.equal(findStandardProperty('foo.bar'), undefined);
+        assert.ok(isCoordinatesKey('jeka.classpath'));
+        assert.ok(isCoordinatesKey('@project.dependencies.compile'));
+        assert.ok(!isCoordinatesKey('jeka.version'));
+    });
+});
+
+describe('dependency trees', () => {
+
+    it('parses depTreeAsXml output', () => {
+        const trees = parseDependencyTrees(fs.readFileSync(path.join(FIXTURES, 'dep-tree.xml'), 'utf8'));
+        assert.deepEqual([...trees.byPurpose.keys()], ['compile', 'runtime', 'test']);
+        const guava = trees.byPurpose.get('compile')![0];
+        assert.equal(guava.moduleId, 'com.google.guava:guava');
+        assert.ok(guava.children.length > 0);
+        assert.equal(dependencyLabel(guava), 'com.google.guava:guava:33.3.1-jre');
+    });
+
+    it('labels evicted and overridden versions', () => {
+        const trees = parseDependencyTrees(`<dependencies><rootDependency purpose="x">
+            <dependency moduleId="a:b" declaredVersion="1.0" resolvedVersion="2.0" evicted="true"/>
+            <dependency file="/local.jar"/>
+        </rootDependency></dependencies>`);
+        const deps = trees.byPurpose.get('x')!;
+        assert.equal(deps.length, 1);
+        assert.ok(deps[0].evicted);
+        assert.equal(dependencyLabel(deps[0]), 'a:b:2.0 (1.0)');
+    });
+});
+
+describe('maven', () => {
+
+    it('compares versions', () => {
+        const sorted = ['1.0', '1.10', '1.2', '1.0-RC1', '1.0.1', '2.0-SNAPSHOT', '0.11.67', '33.3.1-jre']
+            .sort(compareVersions);
+        assert.deepEqual(sorted, ['0.11.67', '1.0-RC1', '1.0', '1.0.1', '1.2', '1.10', '2.0-SNAPSHOT', '33.3.1-jre']);
+    });
+
+    it('reads versions from maven-metadata.xml', async () => {
+        const urls: string[] = [];
+        const fetcher = async (url: string) => {
+            urls.push(url);
+            return {
+                ok: true, status: 200,
+                text: async () => '<metadata><versioning><versions><version>1.0</version><version>1.2</version>' +
+                    '<version>1.10</version></versions></versioning></metadata>',
+            };
+        };
+        const versions = await findVersions('org.acme:lib', downloadRepos(undefined), fetcher);
+        assert.deepEqual(versions, ['1.10', '1.2', '1.0']);
+        assert.equal(urls[0], 'https://repo.maven.apache.org/maven2/org/acme/lib/maven-metadata.xml');
+    });
+
+    it('searches modules', async () => {
+        let requested = '';
+        const fetcher = async (url: string) => {
+            requested = url;
+            return { ok: true, status: 200, text: async () => JSON.stringify({ response: { docs: [
+                { g: 'org.acme', a: 'b' }, { g: 'org.acme', a: 'a' }, { g: 'org.acme', a: 'a' }] } }) };
+        };
+        const found = await searchModules('org.acme:a', 'https://search', fetcher);
+        assert.deepEqual(found, ['org.acme:a', 'org.acme:b']);
+        assert.ok(decodeURIComponent(requested).includes('g:"org.acme" AND a:a*'));
+    });
+
+    it('reads download repos', () => {
+        const props = new JekaProperties(new Map([
+            ['jeka.repos.download', 'https://a.org/maven/, my'],
+            ['jeka.repos.my', 'https://my.org/repo'],
+            ['jeka.repos.my.username', 'u'],
+            ['jeka.repos.my.password', 'p'],
+        ]));
+        const repos = downloadRepos(props);
+        assert.deepEqual(repos.map(r => r.url), ['https://a.org/maven', 'https://my.org/repo']);
+        assert.equal(repos[1].username, 'u');
+    });
+});
+
+describe('cli', () => {
+
+    it('parses and formats command lines', () => {
+        assert.deepEqual(parseCommandLine('project: build "a b" c=\'d e\' --x'), ['project:', 'build', 'a b', 'c=d e', '--x']);
+        assert.deepEqual(parseCommandLine('  '), []);
+        assert.equal(formatCommandLine(['project:', 'a b']), 'project: "a b"');
+    });
+
+    it('runs PowerShell scripts through PowerShell', () => {
+        const spec = spawnSpec('C:\\jeka\\bin\\jeka.ps1', ['project:', 'build']);
+        assert.equal(spec.command, 'powershell.exe');
+        assert.deepEqual(spec.args.slice(-3), ['C:\\jeka\\bin\\jeka.ps1', 'project:', 'build']);
+        assert.deepEqual(spawnSpec('/usr/bin/jeka', ['a']), { command: '/usr/bin/jeka', args: ['a'] });
+    });
+
+    it('resolves scaffold templates', () => {
+        assert.deepEqual(
+            resolveTemplateArgs('project: scaffold scaffold.jekaVersion=${jeka.version} ${projectLayoutOptions}', '0.11.73', true),
+            ['project:', 'scaffold', 'scaffold.jekaVersion=0.11.73', 'layout.style=SIMPLE', 'layout.mixSourcesAndResources=true']);
+        assert.deepEqual(
+            resolveTemplateArgs('base: scaffold scaffold.jekaVersion=${jeka.version}', '', false),
+            ['base:', 'scaffold', 'scaffold.jekaVersion=NO']);
+    });
+});
+
+describe('global properties', () => {
+
+    it('does not list global command shorthands', () => {
+        const root = tempDir();
+        write(path.join(root, 'global.properties'), 'jeka.cmd.global=base: info');
+        write(path.join(root, 'base', 'jeka.properties'), 'jeka.cmd.local=project: build');
+        const props = readBaseProperties(path.join(root, 'base'), { globalFile: path.join(root, 'global.properties') });
+        assert.equal(props.get('jeka.cmd.global'), 'base: info');
+        assert.deepEqual([...cmdShorthands(props).keys()], ['local']);
+    });
+});
+
+describe('eclipse files for jeka-src bases', () => {
+
+    it('writes .classpath and a Java .project, and regenerates only its own .classpath', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka-src', 'Script.java'), 'class Script {}');
+        const jar = path.join(root, 'libs', 'a.jar');
+        const classes = path.join(root, '.jeka-work', 'jeka-src-classes');
+        write(path.join(root, '.jeka-work', 'jeka-src-classpath.txt'), [jar, classes, jar].join(path.delimiter));
+        write(path.join(root, '.project'), '<projectDescription><natures></natures></projectDescription>');
+        assert.ok(completeJekaSrcEclipseFiles(root, true));
+        const classpath = fs.readFileSync(path.join(root, '.classpath'), 'utf8');
+        assert.ok(classpath.includes('<classpathentry kind="src" path="jeka-src"/>'));
+        assert.equal(classpath.split('a.jar').length - 1, 1, 'no duplicates');
+        assert.ok(!classpath.includes('jeka-src-classes'));
+        assert.ok(fs.readFileSync(path.join(root, '.project'), 'utf8').includes(JAVA_NATURE));
+        assert.ok(completeJekaSrcEclipseFiles(root, false), 'own .classpath is regenerated');
+
+        write(path.join(root, '.classpath'), '<classpath>by JeKa</classpath>');
+        assert.ok(!completeJekaSrcEclipseFiles(root, false), '.classpath of others is kept');
+        assert.equal(readJekaSrcClasspath(root).length, 2);
+    });
+
+    it('keeps a foreign .project without Java nature', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka-src', 'Script.java'), 'class Script {}');
+        write(path.join(root, '.project'), '<projectDescription>mine</projectDescription>');
+        assert.ok(!completeJekaSrcEclipseFiles(root, false));
+        assert.ok(!fs.existsSync(path.join(root, '.classpath')));
+    });
+});

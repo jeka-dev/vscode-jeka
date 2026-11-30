@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?><dependencies>
+    <rootDependency purpose="compile">
+        <dependency configurations="default" declaredVersion="33.3.1-jre" moduleId="com.google.guava:guava" resolvedVersion="33.3.1-jre">
+            <dependency configurations="compile,runtime" declaredVersion="1.0.2" moduleId="com.google.guava:failureaccess" resolvedVersion="1.0.2"/>
+            <dependency configurations="compile,runtime" declaredVersion="9999.0-empty-to-avoid-conflict-with-guava" moduleId="com.google.guava:listenablefuture" resolvedVersion="9999.0-empty-to-avoid-conflict-with-guava"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.0.2" moduleId="com.google.code.findbugs:jsr305" resolvedVersion="3.0.2"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.43.0" moduleId="org.checkerframework:checker-qual" resolvedVersion="3.43.0"/>
+            <dependency configurations="compile,runtime" declaredVersion="2.28.0" moduleId="com.google.errorprone:error_prone_annotations" resolvedVersion="2.28.0"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.0.0" moduleId="com.google.j2objc:j2objc-annotations" resolvedVersion="3.0.0"/>
+        </dependency>
+    </rootDependency>
+    <rootDependency purpose="runtime">
+        <dependency configurations="default" declaredVersion="33.3.1-jre" moduleId="com.google.guava:guava" resolvedVersion="33.3.1-jre">
+            <dependency configurations="compile,runtime" declaredVersion="1.0.2" moduleId="com.google.guava:failureaccess" resolvedVersion="1.0.2"/>
+            <dependency configurations="compile,runtime" declaredVersion="9999.0-empty-to-avoid-conflict-with-guava" moduleId="com.google.guava:listenablefuture" resolvedVersion="9999.0-empty-to-avoid-conflict-with-guava"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.0.2" moduleId="com.google.code.findbugs:jsr305" resolvedVersion="3.0.2"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.43.0" moduleId="org.checkerframework:checker-qual" resolvedVersion="3.43.0"/>
+            <dependency configurations="compile,runtime" declaredVersion="2.28.0" moduleId="com.google.errorprone:error_prone_annotations" resolvedVersion="2.28.0"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.0.0" moduleId="com.google.j2objc:j2objc-annotations" resolvedVersion="3.0.0"/>
+        </dependency>
+    </rootDependency>
+    <rootDependency purpose="test">
+        <dependency configurations="default" declaredVersion="5.8.1" moduleId="org.junit.jupiter:junit-jupiter" resolvedVersion="5.8.1">
+            <dependency configurations="compile,runtime" declaredVersion="5.8.1" moduleId="org.junit.jupiter:junit-jupiter-api" resolvedVersion="5.8.1">
+                <dependency configurations="compile,runtime" declaredVersion="1.2.0" moduleId="org.opentest4j:opentest4j" resolvedVersion="1.2.0"/>
+                <dependency configurations="compile,runtime" declaredVersion="1.8.1" moduleId="org.junit.platform:junit-platform-commons" resolvedVersion="1.8.1">
+                    <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                </dependency>
+                <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+            </dependency>
+            <dependency configurations="compile,runtime" declaredVersion="5.8.1" moduleId="org.junit.jupiter:junit-jupiter-params" resolvedVersion="5.8.1">
+                <dependency configurations="compile,runtime" declaredVersion="5.8.1" moduleId="org.junit.jupiter:junit-jupiter-api" resolvedVersion="5.8.1">
+                    <dependency configurations="compile,runtime" declaredVersion="1.2.0" moduleId="org.opentest4j:opentest4j" resolvedVersion="1.2.0"/>
+                    <dependency configurations="compile,runtime" declaredVersion="1.8.1" moduleId="org.junit.platform:junit-platform-commons" resolvedVersion="1.8.1">
+                        <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                    </dependency>
+                    <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                </dependency>
+                <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+            </dependency>
+            <dependency configurations="runtime" declaredVersion="5.8.1" moduleId="org.junit.jupiter:junit-jupiter-engine" resolvedVersion="5.8.1">
+                <dependency configurations="compile,runtime" declaredVersion="5.8.1" moduleId="org.junit.jupiter:junit-jupiter-api" resolvedVersion="5.8.1">
+                    <dependency configurations="compile,runtime" declaredVersion="1.2.0" moduleId="org.opentest4j:opentest4j" resolvedVersion="1.2.0"/>
+                    <dependency configurations="compile,runtime" declaredVersion="1.8.1" moduleId="org.junit.platform:junit-platform-commons" resolvedVersion="1.8.1">
+                        <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                    </dependency>
+                    <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                </dependency>
+                <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                <dependency configurations="compile,runtime" declaredVersion="1.8.1" moduleId="org.junit.platform:junit-platform-engine" resolvedVersion="1.8.1">
+                    <dependency configurations="compile,runtime" declaredVersion="1.2.0" moduleId="org.opentest4j:opentest4j" resolvedVersion="1.2.0"/>
+                    <dependency configurations="compile,runtime" declaredVersion="1.8.1" moduleId="org.junit.platform:junit-platform-commons" resolvedVersion="1.8.1">
+                        <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                    </dependency>
+                    <dependency configurations="compile,runtime" declaredVersion="1.1.2" moduleId="org.apiguardian:apiguardian-api" resolvedVersion="1.1.2"/>
+                </dependency>
+            </dependency>
+        </dependency>
+        <dependency configurations="default" declaredVersion="33.3.1-jre" moduleId="com.google.guava:guava" resolvedVersion="33.3.1-jre">
+            <dependency configurations="compile,runtime" declaredVersion="1.0.2" moduleId="com.google.guava:failureaccess" resolvedVersion="1.0.2"/>
+            <dependency configurations="compile,runtime" declaredVersion="9999.0-empty-to-avoid-conflict-with-guava" moduleId="com.google.guava:listenablefuture" resolvedVersion="9999.0-empty-to-avoid-conflict-with-guava"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.0.2" moduleId="com.google.code.findbugs:jsr305" resolvedVersion="3.0.2"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.43.0" moduleId="org.checkerframework:checker-qual" resolvedVersion="3.43.0"/>
+            <dependency configurations="compile,runtime" declaredVersion="2.28.0" moduleId="com.google.errorprone:error_prone_annotations" resolvedVersion="2.28.0"/>
+            <dependency configurations="compile,runtime" declaredVersion="3.0.0" moduleId="com.google.j2objc:j2objc-annotations" resolvedVersion="3.0.0"/>
+        </dependency>
+    </rootDependency>
+</dependencies>

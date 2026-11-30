@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "JeKa Dependencies",
+  "scopeName": "source.jeka-deps",
+  "patterns": [
+    { "match": "#.*$", "name": "comment.line.number-sign.jeka-deps" },
+    {
+      "match": "^\s*(\[)([\w-]+)(\])",
+      "captures": {
+        "1": { "name": "punctuation.definition.section.jeka-deps" },
+        "2": { "name": "entity.name.section.jeka-deps" },
+        "3": { "name": "punctuation.definition.section.jeka-deps" }
+      }
+    },
+    {
+      "match": "^\s*(!{1,2})?([\w.-]+)(:)([\w.-]+)(?:(:)([^\s:@#]*))?(?:(:)([^\s:@#]*))?(@[\w-]+)?",
+      "captures": {
+        "1": { "name": "keyword.operator.exclusion.jeka-deps" },
+        "2": { "name": "entity.name.namespace.group.jeka-deps" },
+        "3": { "name": "punctuation.separator.jeka-deps" },
+        "4": { "name": "entity.name.type.artifact.jeka-deps" },
+        "5": { "name": "punctuation.separator.jeka-deps" },
+        "6": { "name": "constant.numeric.version.jeka-deps" },
+        "7": { "name": "punctuation.separator.jeka-deps" },
+        "8": { "name": "constant.numeric.version.jeka-deps" },
+        "9": { "name": "storage.modifier.type.jeka-deps" }
+      }
+    },
+    { "match": "^\s*\S+", "name": "string.unquoted.path.jeka-deps" }
+  ]
+}

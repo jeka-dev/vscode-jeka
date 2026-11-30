@@ -1,0 +1,463 @@
+{
+  "name": "jeka",
+  "displayName": "JeKa",
+  "description": "Support for the JeKa build tool: explorer of KBeans, commands and dependencies, run/debug, synchronization with the Java extension, project scaffolding and code completion.",
+  "version": "0.1.0",
+  "publisher": "jeka-dev",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "homepage": "https://jeka.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jeka-dev/vscode-jeka"
+  },
+  "bugs": {
+    "url": "https://github.com/jeka-dev/vscode-jeka/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Debuggers",
+    "Other"
+  ],
+  "keywords": [
+    "jeka",
+    "java",
+    "kotlin",
+    "build",
+    "kbean"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/jeka.properties",
+    "workspaceContains:**/jeka.project.deps",
+    "workspaceContains:**/jeka-src/**/*.java",
+    "workspaceContains:**/jeka-src/**/*.kt",
+    "onLanguage:jeka-properties",
+    "onLanguage:jeka-deps"
+  ],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "jeka-properties",
+        "aliases": [
+          "JeKa Properties"
+        ],
+        "filenames": [
+          "jeka.properties"
+        ],
+        "configuration": "./language/properties-language-configuration.json"
+      },
+      {
+        "id": "jeka-deps",
+        "aliases": [
+          "JeKa Dependencies"
+        ],
+        "filenames": [
+          "jeka.project.deps",
+          "dependencies.txt"
+        ],
+        "configuration": "./language/deps-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "jeka-properties",
+        "scopeName": "source.jeka-properties",
+        "path": "./syntaxes/jeka-properties.tmLanguage.json"
+      },
+      {
+        "language": "jeka-deps",
+        "scopeName": "source.jeka-deps",
+        "path": "./syntaxes/jeka-deps.tmLanguage.json"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "jeka",
+          "title": "JeKa",
+          "icon": "media/jeka-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "jeka": [
+        {
+          "id": "jekaExplorer",
+          "name": "Explorer",
+          "icon": "media/jeka-activity.svg",
+          "contextualTitle": "JeKa"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "jekaExplorer",
+        "contents": "No JeKa base found in this workspace.\n[Scaffold a JeKa project](command:jeka.scaffold)\nA JeKa base is a folder containing a jeka.properties file or a jeka-src folder."
+      }
+    ],
+    "commands": [
+      {
+        "command": "jeka.sync",
+        "title": "Sync JeKa Changes",
+        "category": "JeKa",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "jeka.syncAll",
+        "title": "Sync All JeKa Bases",
+        "category": "JeKa",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "jeka.scaffold",
+        "title": "Scaffold...",
+        "category": "JeKa",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "jeka.runCommandLine",
+        "title": "Run Command Line...",
+        "category": "JeKa",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "jeka.refreshExplorer",
+        "title": "Refresh",
+        "category": "JeKa",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jeka.showRuntimeInformation",
+        "title": "Show Runtime Information",
+        "category": "JeKa",
+        "icon": "$(info)"
+      },
+      {
+        "command": "jeka.openKBeanSource",
+        "title": "Go to KBean Source",
+        "category": "JeKa",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "jeka.installDistribution",
+        "title": "Install a JeKa Distribution...",
+        "category": "JeKa",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "jeka.node.run",
+        "title": "Run",
+        "category": "JeKa",
+        "icon": "$(play)"
+      },
+      {
+        "command": "jeka.node.debug",
+        "title": "Debug",
+        "category": "JeKa",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "jeka.node.runWithArgs",
+        "title": "Run with Arguments...",
+        "category": "JeKa"
+      },
+      {
+        "command": "jeka.node.debugWithArgs",
+        "title": "Debug with Arguments...",
+        "category": "JeKa"
+      },
+      {
+        "command": "jeka.node.open",
+        "title": "Open Source",
+        "category": "JeKa",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "jeka.node.copyCoordinate",
+        "title": "Copy Coordinate",
+        "category": "JeKa",
+        "icon": "$(copy)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "jeka.node.run",
+          "when": "false"
+        },
+        {
+          "command": "jeka.node.debug",
+          "when": "false"
+        },
+        {
+          "command": "jeka.node.runWithArgs",
+          "when": "false"
+        },
+        {
+          "command": "jeka.node.debugWithArgs",
+          "when": "false"
+        },
+        {
+          "command": "jeka.node.open",
+          "when": "false"
+        },
+        {
+          "command": "jeka.node.copyCoordinate",
+          "when": "false"
+        },
+        {
+          "command": "jeka.openKBeanSource",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "jeka.syncAll",
+          "when": "view == jekaExplorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jeka.runCommandLine",
+          "when": "view == jekaExplorer",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jeka.refreshExplorer",
+          "when": "view == jekaExplorer",
+          "group": "navigation@3"
+        },
+        {
+          "command": "jeka.scaffold",
+          "when": "view == jekaExplorer",
+          "group": "1_more"
+        },
+        {
+          "command": "jeka.installDistribution",
+          "when": "view == jekaExplorer",
+          "group": "1_more"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "jeka.node.run",
+          "when": "view == jekaExplorer && viewItem =~ /runnable/",
+          "group": "inline@1"
+        },
+        {
+          "command": "jeka.node.debug",
+          "when": "view == jekaExplorer && viewItem =~ /runnable/",
+          "group": "inline@2"
+        },
+        {
+          "command": "jeka.node.run",
+          "when": "view == jekaExplorer && viewItem =~ /runnable/",
+          "group": "1_run@1"
+        },
+        {
+          "command": "jeka.node.debug",
+          "when": "view == jekaExplorer && viewItem =~ /runnable/",
+          "group": "1_run@2"
+        },
+        {
+          "command": "jeka.node.runWithArgs",
+          "when": "view == jekaExplorer && viewItem =~ /runnable/",
+          "group": "1_run@3"
+        },
+        {
+          "command": "jeka.node.debugWithArgs",
+          "when": "view == jekaExplorer && viewItem =~ /runnable/",
+          "group": "1_run@4"
+        },
+        {
+          "command": "jeka.node.open",
+          "when": "view == jekaExplorer && viewItem =~ /navigable/",
+          "group": "2_nav@1"
+        },
+        {
+          "command": "jeka.node.copyCoordinate",
+          "when": "view == jekaExplorer && viewItem =~ /dependency/",
+          "group": "2_nav@1"
+        },
+        {
+          "command": "jeka.sync",
+          "when": "view == jekaExplorer && viewItem =~ /module/",
+          "group": "inline@1"
+        },
+        {
+          "command": "jeka.sync",
+          "when": "view == jekaExplorer && viewItem =~ /module/",
+          "group": "0_module@1"
+        },
+        {
+          "command": "jeka.showRuntimeInformation",
+          "when": "view == jekaExplorer && viewItem =~ /module/",
+          "group": "0_module@2"
+        },
+        {
+          "command": "jeka.scaffold",
+          "when": "view == jekaExplorer && viewItem =~ /module/",
+          "group": "0_module@3"
+        },
+        {
+          "command": "jeka.openKBeanSource",
+          "when": "view == jekaExplorer && viewItem =~ /module/",
+          "group": "0_module@4"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "jeka.sync",
+          "when": "jeka.active",
+          "group": "jeka@1"
+        },
+        {
+          "command": "jeka.openKBeanSource",
+          "when": "jeka.active && explorerResourceIsFolder",
+          "group": "jeka@2"
+        },
+        {
+          "command": "jeka.scaffold",
+          "when": "explorerResourceIsFolder",
+          "group": "jeka@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "jeka.sync",
+          "when": "jeka.active",
+          "group": "jeka@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "jeka.sync",
+          "when": "jeka.syncNeeded && resourceFilename =~ /^(jeka\\.properties|jeka\\.project\\.deps|dependencies\\.txt)$/",
+          "group": "navigation"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "jeka",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The JeKa command line arguments, for example 'project: build'."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "The base directory where JeKa runs. Defaults to the workspace folder."
+          }
+        }
+      }
+    ],
+    "configuration": {
+      "title": "JeKa",
+      "properties": {
+        "jeka.executablePath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path of the `jeka` script to use (`jeka.ps1` or `jeka.bat` on Windows). When empty, the extension uses the `jeka` found on `PATH`, then `~/.jeka/bin`, then a distribution managed by the extension."
+        },
+        "jeka.distributionVersion": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Version of the JeKa distribution managed by the extension, used when no `jeka` script is found. When empty, the latest installed distribution is used. Install one with **JeKa: Install a JeKa Distribution...**."
+        },
+        "jeka.jdkHome": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "JDK used to run JeKa, passed as `JEKA_JDK_HOME`. When empty, JeKa selects the JDK itself (from `jeka.java.version`)."
+        },
+        "jeka.extraOptions": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Options appended to every JeKa command run by the extension, for example `--verbose`."
+        },
+        "jeka.sync.ide": {
+          "type": "string",
+          "enum": [
+            "eclipse",
+            "intellij",
+            "none"
+          ],
+          "enumDescriptions": [
+            "Generate .classpath and .project files, read by the Language Support for Java extension.",
+            "Generate IntelliJ .iml files.",
+            "Don't generate IDE files."
+          ],
+          "default": "eclipse",
+          "markdownDescription": "IDE metadata generated by **Sync JeKa Changes**. `eclipse` files are understood by the *Language Support for Java* extension."
+        },
+        "jeka.sync.onOpen": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Synchronize the JeKa bases that have never been synchronized (no `.classpath` file) when the workspace opens, unless `jeka.ide.skip-sync=true` is set in `jeka.properties`."
+        },
+        "jeka.sync.notifyOnChange": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show a sync button and a status bar item when `jeka.properties`, `jeka.project.deps`, `dependencies.txt` or a KBean source changes."
+        },
+        "jeka.completion.remote": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Query Maven repositories to complete dependency coordinates and versions."
+        },
+        "jeka.completion.searchUrl": {
+          "type": "string",
+          "default": "https://search.maven.org/solrsearch/select",
+          "markdownDescription": "URL of the Maven Central search API used to complete group and artifact ids."
+        },
+        "jeka.scaffold.templates": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Extra templates offered by **JeKa: Scaffold...**. `args` is the JeKa command line, where `${jeka.version}` and `${projectLayoutOptions}` are replaced by the chosen JeKa version and layout options.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "args"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "args": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "jeka.diagnostics.unresolvedKBeanProperties": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Flag `@kbean.field` keys of `jeka.properties` that match no field of a known KBean."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile",
+    "test": "node --test out/test/core.test.js",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
