@@ -113,7 +113,8 @@ export class JekaRunner implements vscode.Disposable {
         if (!script) {
             return Promise.resolve(undefined);
         }
-        const allArgs = this.withExtraOptions([...args, '--no-ansi'], options.noExtraOptions);
+        // No '--no-ansi': older JeKa versions reject it, and ANSI codes are stripped from the output anyway.
+        const allArgs = this.withExtraOptions(args, options.noExtraOptions);
         const spec = spawnSpec(script.path, allArgs);
         if (!options.silent) {
             this.output.appendLine('');
