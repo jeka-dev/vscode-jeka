@@ -6,5 +6,5 @@
   "autoClosingPairs": [
     { "open": "[", "close": "]" }
   ],
-  "wordPattern": "[^\s,#]+"
+  "wordPattern": "[^\\s,#]+"
 }

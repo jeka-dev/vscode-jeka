@@ -8,28 +8,28 @@
   ],
   "repository": {
     "comment": {
-      "match": "^\s*[#!].*$",
+      "match": "^\\s*[#!].*$",
       "name": "comment.line.number-sign.jeka-properties"
     },
     "entry": {
-      "begin": "^\s*((?:\\.|[^\s=:\\])+)\s*([=:]|(?=\s))?",
+      "begin": "^\\s*((?:\\\\.|[^\\s=:\\\\])+)\\s*([=:]|(?=\\s))?",
       "beginCaptures": {
         "1": { "patterns": [{ "include": "#key" }] },
         "2": { "name": "punctuation.separator.key-value.jeka-properties" }
       },
-      "end": "(?<!\\)$",
+      "end": "(?<!\\\\)$",
       "contentName": "string.unquoted.value.jeka-properties",
       "patterns": [
         { "include": "#interpolation" },
         { "include": "#kbeanInvocation" },
-        { "match": "\\$", "name": "constant.character.escape.line-continuation.jeka-properties" },
-        { "match": "\\.", "name": "constant.character.escape.jeka-properties" }
+        { "match": "\\\\$", "name": "constant.character.escape.line-continuation.jeka-properties" },
+        { "match": "\\\\.", "name": "constant.character.escape.jeka-properties" }
       ]
     },
     "key": {
       "patterns": [
         {
-          "match": "^([_+]?)(@)([\w$-]+)((?:\.[\w$.-]*)?)$",
+          "match": "^([_+]?)(@)([\\w$-]+)((?:\\.[\\w$.-]*)?)$",
           "captures": {
             "1": { "name": "keyword.operator.modifier.jeka-properties" },
             "2": { "name": "punctuation.definition.kbean.jeka-properties" },
@@ -38,7 +38,7 @@
           }
         },
         {
-          "match": "^([_+]?)(jeka\.cmd\.)([\w$.-]+)$",
+          "match": "^([_+]?)(jeka\\.cmd\\.)([\\w$.-]+)$",
           "captures": {
             "1": { "name": "keyword.operator.modifier.jeka-properties" },
             "2": { "name": "support.type.property-name.jeka-properties" },
@@ -55,7 +55,7 @@
       ]
     },
     "interpolation": {
-      "match": "(\$\{)([^}]*)(\})",
+      "match": "(\\$\\{)([^}]*)(\\})",
       "captures": {
         "1": { "name": "punctuation.definition.template-expression.begin.jeka-properties" },
         "2": { "name": "variable.other.jeka-properties" },
@@ -63,7 +63,7 @@
       }
     },
     "kbeanInvocation": {
-      "match": "(?<=^|\s)([\w.$]+:)(?=\s|$)",
+      "match": "(?<=^|\\s)([\\w.$]+:)(?=\\s|$)",
       "name": "entity.name.type.class.kbean.jeka-properties"
     }
   }

@@ -7,11 +7,12 @@ import { childBaseDirs, findBaseDirs, isJekaBase, locate, looksLikeProject } fro
 import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
 import {
     dependenciesTooltip, dependencyDescription, dependencyLabel, parseDependencyTrees, purposeDisplay,
+    withJekaSrcPurpose,
 } from '../src/core/depTree';
 import { matchField, parseKBeanKey } from '../src/core/keys';
 import {
     extractJkDoc, kbeanName, kbeanNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
-    selectKBeans,
+    selectKBeans, splitClassName,
 } from '../src/core/kbeans';
 import { compareVersions, downloadRepos, findVersions, searchModules } from '../src/core/maven';
 import {
@@ -32,6 +33,46 @@ function write(file: string, content = '') {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
 }
+
+describe('language contributions', () => {
+
+    // VS Code silently ignores invalid grammars and language configurations: no coloring at all
+    it('are valid JSON with compiling regexes', () => {
+        const root = path.join(__dirname, '..', '..');
+        for (const dir of ['syntaxes', 'language']) {
+            for (const name of fs.readdirSync(path.join(root, dir)).filter(n => n.endsWith('.json'))) {
+                const json = JSON.parse(fs.readFileSync(path.join(root, dir, name), 'utf8'));
+                const regexes: string[] = [];
+                const collect = (node: unknown): void => {
+                    if (Array.isArray(node)) {
+                        node.forEach(collect);
+                    } else if (node && typeof node === 'object') {
+                        for (const [key, value] of Object.entries(node)) {
+                            if (['match', 'begin', 'end', 'wordPattern'].includes(key) && typeof value === 'string') {
+                                regexes.push(value);
+                            } else {
+                                collect(value);
+                            }
+                        }
+                    }
+                };
+                collect(json);
+                regexes.forEach(source => assert.doesNotThrow(() => new RegExp(source), `${name}: ${source}`));
+            }
+        }
+    });
+
+    it('colors jeka.properties keys and continuation lines', () => {
+        const grammar = JSON.parse(fs.readFileSync(
+            path.join(__dirname, '..', '..', 'syntaxes', 'jeka-properties.tmLanguage.json'), 'utf8'));
+        const begin = new RegExp(grammar.repository.entry.begin);
+        assert.equal(begin.exec('@project.version=1.0')![1], '@project.version');
+        assert.equal(begin.exec('a\\:b=c')![1], 'a\\:b');
+        const end = new RegExp(grammar.repository.entry.end);
+        assert.ok(end.test('value'));
+        assert.ok(!end.test('value \\'));
+    });
+});
 
 describe('properties', () => {
 
@@ -186,6 +227,13 @@ describe('kbeans', () => {
         assert.ok(kbeanNameMatches('a.b.ProjectKBean', 'a.b.ProjectKBean'));
         assert.ok(kbeanNameMatches('a.b.Build', 'build'));
         assert.ok(!kbeanNameMatches('a.b.ProjectKBean', 'base'));
+    });
+
+    it('splits class names', () => {
+        assert.deepEqual(splitClassName('dev.jeka.core.tool.builtins.project.ProjectKBean'),
+            { pkg: 'dev.jeka.core.tool.builtins.project', simple: 'ProjectKBean' });
+        assert.deepEqual(splitClassName('a.Outer$Inner'), { pkg: 'a', simple: 'Inner' });
+        assert.deepEqual(splitClassName('Build'), { pkg: '', simple: 'Build' });
     });
 
     it('parses Java KBeans', () => {
@@ -377,6 +425,24 @@ describe('dependency trees', () => {
         assert.equal(dependencyDescription(deps[0]), '(evicted)');
         assert.equal(dependencyDescription({ ...deps[0], evicted: false }), '(1.0 requested)');
         assert.equal(dependencyDescription({ ...deps[0], evicted: false, declaredVersion: '2.0' }), undefined);
+    });
+
+    it('adds the jeka-src classpath to project trees', () => {
+        const project = parseDependencyTrees(`<dependencies><rootDependency purpose="compile">
+            <dependency moduleId="a:b" resolvedVersion="1"/></rootDependency></dependencies>`);
+        const base = parseDependencyTrees(`<dependencies>
+            <rootDependency purpose="exported"><dependency moduleId="x:y" resolvedVersion="1"/></rootDependency>
+            <rootDependency purpose="full"><dependency moduleId="p:q" resolvedVersion="2"/></rootDependency>
+        </dependencies>`);
+        const trees = withJekaSrcPurpose(project, base);
+        assert.deepEqual([...trees.byPurpose.keys()], ['compile', 'jeka-src']);
+        assert.equal(trees.byPurpose.get('jeka-src')![0].moduleId, 'p:q');
+        assert.equal(trees.errorByPurpose!.size, 0);
+        const failed = withJekaSrcPurpose(project, new Error('Unmatched arguments'));
+        assert.deepEqual(failed.byPurpose.get('jeka-src'), []);
+        assert.equal(failed.errorByPurpose!.get('jeka-src'), 'Unmatched arguments');
+        assert.equal(failed.byPurpose.get('compile')!.length, 1);
+        assert.equal(purposeDisplay('jeka-src').label, 'jeka-src');
     });
 
     it('labels purposes as the IntelliJ plugin does', () => {

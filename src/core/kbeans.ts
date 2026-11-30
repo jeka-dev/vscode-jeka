@@ -42,6 +42,14 @@ export function simpleName(className: string): string {
     return i >= 0 ? className.substring(i + 1) : className;
 }
 
+/** Package and simple name of a class name, possibly of a nested class ('a.b.Outer$Inner'). */
+export function splitClassName(className: string): { pkg: string; simple: string } {
+    const dot = className.lastIndexOf('.');
+    const pkg = dot >= 0 ? className.substring(0, dot) : '';
+    const binarySimple = className.substring(dot + 1);
+    return { pkg, simple: binarySimple.substring(binarySimple.lastIndexOf('$') + 1) };
+}
+
 function uncapitalize(text: string): string {
     return text.length === 0 ? text : text[0].toLowerCase() + text.substring(1);
 }

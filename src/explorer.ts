@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import {
     dependenciesTooltip, dependencyDescription, DependencyTrees, dependencyLabel, parseDependencyTrees, purposeDisplay,
-    ResolvedDependency,
+    ResolvedDependency, withJekaSrcPurpose,
 } from './core/depTree';
 import { KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, Location, simpleName } from './core/kbeans';
 import { cmdShorthands, CMD_PREFIX, kbeansDeclaredInProperties, parsePropertyEntries, PROPERTIES_FILE } from './core/properties';
@@ -81,7 +81,7 @@ export class DepsNode {
 
 export class PurposeNode {
     readonly kind = 'purpose';
-    constructor(readonly purpose: string, readonly dependencies: ResolvedDependency[]) {
+    constructor(readonly purpose: string, readonly dependencies: ResolvedDependency[], readonly error?: string) {
     }
 }
 
@@ -243,11 +243,14 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
             }
             case 'purpose': {
                 const display = purposeDisplay(node.purpose);
-                const item = new vscode.TreeItem(display.label, node.dependencies.length
+                const item = new vscode.TreeItem(display.label, node.dependencies.length || node.error
                     ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-                item.description = `(${node.dependencies.length})`;
+                item.description = node.error ? '(failed)' : `(${node.dependencies.length})`;
                 item.tooltip = display.tooltip;
-                item.iconPath = new vscode.ThemeIcon('folder');
+                // IntelliJ displays '(failed)' in red: tree item descriptions can't be colored, icons can
+                item.iconPath = node.error
+                    ? new vscode.ThemeIcon('folder', new vscode.ThemeColor('errorForeground'))
+                    : new vscode.ThemeIcon('folder');
                 return item;
             }
             case 'dep': {
@@ -291,7 +294,10 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
             case 'deps':
                 return this.dependencyChildren(node);
             case 'purpose':
-                return node.dependencies.map(dep => new DepNode(dep));
+                // One node per line, as tree items display a single line
+                return node.error
+                    ? node.error.split(/\r?\n/).filter(line => line.trim() !== '').map(line => new MessageNode(line, true))
+                    : node.dependencies.map(dep => new DepNode(dep));
             case 'dep':
                 return node.dependency.children.map(dep => new DepNode(dep));
             default:
@@ -385,17 +391,34 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
         if (trees.byPurpose.size === 0) {
             return [new MessageNode('No dependencies')];
         }
-        return [...trees.byPurpose.entries()].map(([purpose, deps]) => new PurposeNode(purpose, deps));
+        const errors = trees.errorByPurpose;
+        return [...trees.byPurpose.entries()].map(([purpose, deps]) => new PurposeNode(purpose, deps, errors?.get(purpose)));
     }
 
-    private async resolveDependencies(node: DepsNode): Promise<DependencyTrees | Error> {
+    /**
+     * Base dependencies come from 'base: depTreeAsXml'. Project ones come from 'project: depTreeAsXml', plus the
+     * classpath of jeka-src: the 'full' purpose of 'base: depTreeAsXml', as the IntelliJ plugin displays it.
+     */
+    private resolveDependencies(node: DepsNode): Thenable<DependencyTrees | Error> {
+        return vscode.window.withProgress({
+            location: { viewId: 'jekaExplorer' },
+            title: `Resolving dependencies of ${path.basename(node.baseDir)}`,
+        }, async () => {
+            if (node.moduleKind !== 'project') {
+                return this.runDepTree(node.baseDir, 'base:');
+            }
+            const projectTrees = await this.runDepTree(node.baseDir, 'project:');
+            if (projectTrees instanceof Error) {
+                return projectTrees;
+            }
+            return withJekaSrcPurpose(projectTrees, await this.runDepTree(node.baseDir, 'base:'));
+        });
+    }
+
+    private async runDepTree(baseDir: string, kbean: string): Promise<DependencyTrees | Error> {
         const outputFile = path.join(os.tmpdir(), `jeka-dep-tree-${process.pid}-${Date.now()}.xml`);
-        const kbean = node.moduleKind === 'project' ? 'project:' : 'base:';
         try {
-            const result = await vscode.window.withProgress({
-                location: { viewId: 'jekaExplorer' },
-                title: `Resolving dependencies of ${path.basename(node.baseDir)}`,
-            }, () => this.runner.runCaptured(node.baseDir, [kbean, 'depTreeAsXml', `outputFile=${outputFile}`]));
+            const result = await this.runner.runCaptured(baseDir, [kbean, 'depTreeAsXml', `outputFile=${outputFile}`]);
             if (!result) {
                 return new Error('No jeka script found');
             }

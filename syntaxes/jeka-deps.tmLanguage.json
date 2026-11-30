@@ -5,7 +5,7 @@
   "patterns": [
     { "match": "#.*$", "name": "comment.line.number-sign.jeka-deps" },
     {
-      "match": "^\s*(\[)([\w-]+)(\])",
+      "match": "^\\s*(\\[)([\\w-]+)(\\])",
       "captures": {
         "1": { "name": "punctuation.definition.section.jeka-deps" },
         "2": { "name": "entity.name.section.jeka-deps" },
@@ -13,7 +13,7 @@
       }
     },
     {
-      "match": "^\s*(!{1,2})?([\w.-]+)(:)([\w.-]+)(?:(:)([^\s:@#]*))?(?:(:)([^\s:@#]*))?(@[\w-]+)?",
+      "match": "^\\s*(!{1,2})?([\\w.-]+)(:)([\\w.-]+)(?:(:)([^\\s:@#]*))?(?:(:)([^\\s:@#]*))?(@[\\w-]+)?",
       "captures": {
         "1": { "name": "keyword.operator.exclusion.jeka-deps" },
         "2": { "name": "entity.name.namespace.group.jeka-deps" },
@@ -26,6 +26,6 @@
         "9": { "name": "storage.modifier.type.jeka-deps" }
       }
     },
-    { "match": "^\s*\S+", "name": "string.unquoted.path.jeka-deps" }
+    { "match": "^\\s*\\S+", "name": "string.unquoted.path.jeka-deps" }
   ]
 }

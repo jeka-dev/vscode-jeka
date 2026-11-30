@@ -9,5 +9,5 @@
     { "open": "(", "close": ")" },
     { "open": "\"", "close": "\"" }
   ],
-  "wordPattern": "[^\s=:,]+"
+  "wordPattern": "[^\\s=:,]+"
 }

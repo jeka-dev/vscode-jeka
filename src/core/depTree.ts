@@ -16,6 +16,28 @@ export interface ResolvedDependency {
 export interface DependencyTrees {
     /** Trees by purpose, in document order (e.g. compile, runtime, test or exported, full). */
     byPurpose: Map<string, ResolvedDependency[]>;
+    /** Errors that prevented resolving some purposes, displayed instead of their dependencies. */
+    errorByPurpose?: Map<string, string>;
+}
+
+/** Purpose of the jeka-src classpath, added to the ones of projects. */
+export const JEKA_SRC_PURPOSE = 'jeka-src';
+
+/**
+ * Adds to project trees the classpath of jeka-src, which is the 'full' purpose of the base trees, under the
+ * 'jeka-src' purpose. If it can't be resolved, the error is reported for this purpose only, as the IntelliJ plugin
+ * does (DependencyTreeService#withJekaSrcDependencies).
+ */
+export function withJekaSrcPurpose(projectTrees: DependencyTrees, baseTrees: DependencyTrees | Error): DependencyTrees {
+    const byPurpose = new Map(projectTrees.byPurpose);
+    const errorByPurpose = new Map(projectTrees.errorByPurpose ?? []);
+    if (baseTrees instanceof Error) {
+        byPurpose.set(JEKA_SRC_PURPOSE, []);
+        errorByPurpose.set(JEKA_SRC_PURPOSE, baseTrees.message);
+    } else {
+        byPurpose.set(JEKA_SRC_PURPOSE, baseTrees.byPurpose.get('full') ?? []);
+    }
+    return { byPurpose, errorByPurpose };
 }
 
 interface XmlElement {

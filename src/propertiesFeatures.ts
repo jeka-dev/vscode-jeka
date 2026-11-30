@@ -9,6 +9,7 @@ import { KBeanInfo } from './core/kbeans';
 import { matchField, parseKBeanKey } from './core/keys';
 import { parsePropertyEntries, PropertyEntry, PROPERTIES_FILE } from './core/properties';
 import { findStandardProperty } from './core/standardProperties';
+import { locateInClasspath } from './javaNavigation';
 import { JekaWorkspace } from './workspace';
 
 export const PROPERTIES_SELECTOR: vscode.DocumentSelector = [
@@ -83,22 +84,25 @@ export class PropertiesDefinitionProvider implements vscode.DefinitionProvider {
     constructor(private readonly workspace: JekaWorkspace) {
     }
 
-    provideDefinition(document: vscode.TextDocument, position: vscode.Position): vscode.Location | undefined {
+    async provideDefinition(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.Location | undefined> {
         const entry = entryAt(document, position);
         const baseDir = this.workspace.baseDirOf(document.uri.fsPath);
         const kbeanKey = entry ? parseKBeanKey(entry.key) : undefined;
         if (!kbeanKey || !baseDir) {
             return undefined;
         }
-        const local = this.workspace.findKBean(baseDir, kbeanKey.bean)?.local;
-        if (!local) {
-            return undefined;
+        const found = this.workspace.findKBean(baseDir, kbeanKey.bean);
+        const local = found?.local;
+        if (local) {
+            const location = kbeanKey.fieldPath
+                ? matchField(local.fields, kbeanKey.fieldPath)?.location ?? local.location
+                : local.location;
+            if (location) {
+                return new vscode.Location(vscode.Uri.file(location.file), new vscode.Position(location.line, 0));
+            }
         }
-        const location = kbeanKey.fieldPath
-            ? matchField(local.fields, kbeanKey.fieldPath)?.location
-            : local.location;
-        return location ? new vscode.Location(vscode.Uri.file(location.file), new vscode.Position(location.line, 0))
-            : undefined;
+        // KBean of the classpath (jeka-core, plugins): resolved through the Java extension
+        return found ? locateInClasspath(found.className, kbeanKey.fieldPath) : undefined;
     }
 }
 
