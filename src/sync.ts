@@ -111,7 +111,7 @@ export class SyncService implements vscode.Disposable {
             return;
         }
         const ide = this.ide();
-        if (ide === 'none') {
+        if (ide === 'none' || !vscode.workspace.isTrusted) {
             return;
         }
         for (const baseDir of this.workspace.baseDirs()) {
@@ -126,6 +126,9 @@ export class SyncService implements vscode.Disposable {
     }
 
     private async doSync(baseDir: string, options: { silentSuccess?: boolean }): Promise<boolean> {
+        if (!this.runner.ensureTrusted()) {
+            return false;
+        }
         const ide = this.ide();
         if (ide === 'none') {
             void vscode.window.showInformationMessage('JeKa: IDE synchronization is disabled (setting jeka.sync.ide).');

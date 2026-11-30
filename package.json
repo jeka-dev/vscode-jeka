@@ -29,6 +29,20 @@
     "build",
     "kbean"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode, the JeKa view, editing support of JeKa files and completion work, but JeKa does not run (no run, debug, sync, nor KBean documentation computed by JeKa), as running JeKa executes the build code of the workspace.",
+      "restrictedConfigurations": [
+        "jeka.executablePath",
+        "jeka.distributionVersion",
+        "jeka.jdkHome",
+        "jeka.extraOptions",
+        "jeka.completion.searchUrl",
+        "jeka.scaffold.templates"
+      ]
+    }
+  },
   "activationEvents": [
     "workspaceContains:**/jeka.properties",
     "workspaceContains:**/jeka.project.deps",

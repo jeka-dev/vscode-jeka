@@ -194,6 +194,13 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
+    // In Restricted Mode, nothing that runs JeKa happens (see JekaRunner#ensureTrusted): catch up once trusted
+    context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => {
+        workspace.invalidateAll();
+        explorer.invalidateDeps();
+        void sync.syncUnsyncedBases();
+    }));
+
     // Initial state
     const bases = workspace.baseDirs();
     void vscode.commands.executeCommand('setContext', 'jeka.active', bases.length > 0);

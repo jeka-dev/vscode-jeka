@@ -51,6 +51,7 @@ export class JekaRunner implements vscode.Disposable {
 
     readonly output = vscode.window.createOutputChannel('JeKa');
     private missingScriptNotified = false;
+    private untrustedNotified = false;
 
     constructor(private readonly workspace: JekaWorkspace) {
     }
@@ -63,8 +64,34 @@ export class JekaRunner implements vscode.Disposable {
         return vscode.workspace.getConfiguration('jeka');
     }
 
+    /**
+     * Running JeKa executes the code of the workspace (jeka-src, plugins declared in jeka.properties), so it is only
+     * allowed in trusted workspaces. Returns false, after notifying the user if asked, in Restricted Mode.
+     */
+    ensureTrusted(notify = true): boolean {
+        if (vscode.workspace.isTrusted) {
+            return true;
+        }
+        if (notify && !this.untrustedNotified) {
+            this.untrustedNotified = true;
+            void vscode.window.showWarningMessage(
+                'JeKa does not run in Restricted Mode, as running JeKa executes the build code of the workspace. ' +
+                'Trust the workspace to run, sync or document KBeans.', 'Manage Workspace Trust')
+                .then(choice => {
+                    this.untrustedNotified = false;
+                    if (choice) {
+                        void vscode.commands.executeCommand('workbench.trust.manage');
+                    }
+                });
+        }
+        return false;
+    }
+
     /** The jeka script to run in the base dir, or undefined (after notifying the user) if none is found. */
     script(baseDir: string | undefined, notify = true): ResolvedScript | undefined {
+        if (!this.ensureTrusted(notify)) {
+            return undefined;
+        }
         const props = baseDir ? this.workspace.properties(baseDir) : undefined;
         const result = resolveScript({
             configuredPath: this.config().get<string>('executablePath'),
