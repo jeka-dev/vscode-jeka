@@ -51,7 +51,6 @@ export class JekaWorkspace implements vscode.Disposable {
         const watchers = [
             '**/jeka.properties',
             '**/jeka.project.deps',
-            '**/dependencies.txt',
             `**/${JEKA_SRC_DIR}/**`,
             `**/${JEKA_WORK_DIR}/*.txt`,
         ].map(glob => vscode.workspace.createFileSystemWatcher(glob));

@@ -8,13 +8,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { completeJekaSrcEclipseFiles, hasJekaClasspath } from './core/eclipse';
-import { DEPENDENCIES_TXT_FILE, JEKA_SRC_DIR, PROJECT_DEPS_FILE } from './core/locations';
+import { JEKA_SRC_DIR, PROJECT_DEPS_FILE } from './core/locations';
 import { PROPERTIES_FILE } from './core/properties';
 import { JekaRunner } from './runner';
 import { JekaWorkspace } from './workspace';
 
 const JAVA_EXTENSION = 'redhat.java';
-const SYNC_FILES = new Set([PROPERTIES_FILE, PROJECT_DEPS_FILE, DEPENDENCIES_TXT_FILE]);
+const SYNC_FILES = new Set([PROPERTIES_FILE, PROJECT_DEPS_FILE]);
 
 export type IdeKind = 'eclipse' | 'intellij' | 'none';
 

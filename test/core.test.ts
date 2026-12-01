@@ -285,7 +285,7 @@ describe('bases', () => {
     it('recognizes projects configured in code', () => {
         const root = tempDir();
         write(path.join(root, 'injected', 'jeka-src', 'Build.java'),
-            'class Build extends KBean { @JkInjectRunbase ProjectKBean projectKBean; }');
+            'class Build extends KBean { @JkInject ProjectKBean projectKBean; }');
         write(path.join(root, 'layout', 'jeka-src', 'Build.java'), 'class Build extends KBean {}');
         write(path.join(root, 'layout', 'src', 'main', 'java', 'App.java'), 'class App {}');
         write(path.join(root, 'script', 'jeka-src', 'Script.java'), 'class Script extends KBean {}');

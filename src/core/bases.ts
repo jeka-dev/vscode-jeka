@@ -4,7 +4,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { DEPENDENCIES_TXT_FILE, JEKA_OUTPUT_DIR, JEKA_SRC_DIR, JEKA_WORK_DIR, PROJECT_DEPS_FILE } from './locations';
+import { JEKA_OUTPUT_DIR, JEKA_SRC_DIR, JEKA_WORK_DIR, PROJECT_DEPS_FILE } from './locations';
 import { CHILD_BASES_PROP, JekaProperties, PROPERTIES_FILE, readBaseProperties } from './properties';
 
 const SKIPPED_DIRS = new Set([
@@ -16,7 +16,6 @@ const SKIPPED_DIRS = new Set([
 export function isJekaBase(dir: string): boolean {
     return isDir(path.join(dir, JEKA_SRC_DIR))
         || isFile(path.join(dir, PROPERTIES_FILE))
-        || isFile(path.join(dir, DEPENDENCIES_TXT_FILE))
         || isFile(path.join(dir, PROJECT_DEPS_FILE))
         || isFile(path.join(dir, 'jeka'))
         || isFile(path.join(dir, 'jeka.ps1'));

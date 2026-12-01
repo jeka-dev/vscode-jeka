@@ -49,7 +49,7 @@ dependencies and source folders computed by JeKa (`.classpath` and `.project` fi
   Eclipse variable.
 * For bases whose code lies in `jeka-src` only (no `project` KBean), JeKa doesn't write a `.classpath`: the
   extension writes one from the jeka-src classpath computed by JeKa.
-* When `jeka.properties`, `jeka.project.deps`, `dependencies.txt` or a `@JkDep` of `jeka-src` changes, a sync button
+* When `jeka.properties`, `jeka.project.deps` or a `@JkDep` of `jeka-src` changes, a sync button
   appears in the editor title bar and in the status bar.
 * **JeKa: Sync All JeKa Bases** synchronizes every base.
 * As in the IntelliJ plugin, a failed sync is retried once with `--force`.
@@ -61,9 +61,9 @@ Set `jeka.sync.ide` to `intellij` to generate `.iml` files instead, or to `none`
 * **`jeka.properties`**: standard properties, KBean activation (`@project=on`), KBean fields
   (`@project.pack.jarType=`), and values: dependency coordinates and versions (`jeka.classpath`,
   `@project.dependencies.compile`...), booleans, Java versions and distributions, JeKa versions, KBean names.
-* **`jeka.project.deps` and `dependencies.txt`**: sections (`[compile]`, `[test]`...), group ids, artifact ids and
+* **`jeka.project.deps`**: sections (`[compile]`, `[test]`...), group ids, artifact ids and
   versions.
-* **Java and Kotlin code**: coordinates in `@JkDep("...")` and `@JkInjectClasspath("...")`, and in dependency calls
+* **Java and Kotlin code**: coordinates in `@JkDep("...")`, and in dependency calls
   (`.add("...")`) of `jeka-src`.
 * Hover on `jeka.properties` keys shows the documentation of KBeans, fields and standard properties.
   *Go to Definition* on `@kbean.field` keys opens the field of local KBeans.

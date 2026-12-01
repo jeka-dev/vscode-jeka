@@ -70,8 +70,7 @@
           "JeKa Dependencies"
         ],
         "filenames": [
-          "jeka.project.deps",
-          "dependencies.txt"
+          "jeka.project.deps"
         ],
         "configuration": "./language/deps-language-configuration.json"
       }
@@ -418,7 +417,7 @@
         "jeka.sync.notifyOnChange": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Show a sync button and a status bar item when `jeka.properties`, `jeka.project.deps`, `dependencies.txt` or a KBean source changes."
+          "markdownDescription": "Show a sync button and a status bar item when `jeka.properties`, `jeka.project.deps` or a KBean source changes."
         },
         "jeka.completion.remote": {
           "type": "boolean",

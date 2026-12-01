@@ -9,7 +9,6 @@ export const JEKA_SRC_DIR = 'jeka-src';
 export const JEKA_WORK_DIR = '.jeka-work';
 export const JEKA_OUTPUT_DIR = 'jeka-output';
 export const PROJECT_DEPS_FILE = 'jeka.project.deps';
-export const DEPENDENCIES_TXT_FILE = 'dependencies.txt';
 export const KBEAN_CLASSES_CACHE_FILE = 'jeka-kbean-classes.txt';
 export const KBEAN_INIT_STORE_FILE = 'kbeans-init.txt';
 

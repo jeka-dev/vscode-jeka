@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* The names JeKa no longer reads after 0.11.74 are no longer recognized: `dependencies.txt` (use `jeka.project.deps`),
+  `@JkInjectClasspath` (use `@JkDep`) and the `jeka.inject.classpath` property (use `jeka.classpath`).
+
 ## 0.1.0
 
 First version, ported from the features of the JeKa IntelliJ plugin:

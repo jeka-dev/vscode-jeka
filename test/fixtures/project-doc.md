@@ -44,7 +44,6 @@ It contains all information and methods for resolving dependencies, compiling, t
 |layout.style [enum:JkCompileLayout$Style] |Style of directory source structure (src/main/java or just src). |
 |layout.mixSourcesAndResources [boolean] |If true, Resource files are located in same folder than Java code. |
 |compilation.fork [boolean] |Specify whether to fork the compilation process. |
-|compilation.javaVersion [String] |Deprecated: use 'javaVersion' instead. The target JVM version for compiled files. |
 |compilation.compilerOptions [String] |Extra arguments to be passed to the compiler (example -Xlint:unchecked). |
 |compilation.addCompilerModuleExportOptions [boolean] |If true, compiler module export options will be added to the compiler classpath, allowing for better compile plugin compatibility. |
 |outputFile [Path] |The output file for the xml dependency description. |

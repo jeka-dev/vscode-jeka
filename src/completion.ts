@@ -2,8 +2,8 @@
  * Code completion:
  * - jeka.properties: standard keys, KBean keys ('@bean=on', '@bean.field='), and values (dependency
  *   coordinates, booleans, JeKa versions...),
- * - jeka.project.deps / dependencies.txt: sections and dependency coordinates,
- * - Java/Kotlin code: coordinates in '@JkDep(...)' and '@JkInjectClasspath(...)' strings.
+ * - jeka.project.deps: sections and dependency coordinates,
+ * - Java/Kotlin code: coordinates in '@JkDep(...)' strings.
  */
 
 import * as path from 'path';
@@ -378,8 +378,8 @@ export class CodeDependencyCompletionProvider implements vscode.CompletionItemPr
         Promise<vscode.CompletionList | undefined> {
         const lineText = document.lineAt(position.line).text;
         const before = lineText.substring(0, position.character);
-        // Inside a string literal of @JkDep(...) or @JkInjectClasspath(...), or of dependency calls in jeka-src
-        const m = /@(JkDep|JkInjectClasspath)\s*\(\s*(?:value\s*=\s*)?(?:\{\s*)?(?:"[^"]*"\s*,\s*)*"([^"]*)$/.exec(before);
+        // Inside a string literal of @JkDep(...), or of dependency calls in jeka-src
+        const m = /@(JkDep)\s*\(\s*(?:value\s*=\s*)?(?:\{\s*)?(?:"[^"]*"\s*,\s*)*"([^"]*)$/.exec(before);
         const inDepsCall = document.uri.fsPath.split(path.sep).includes('jeka-src')
             && /\.(add|and|addCompileOnly|addRuntimeOnly|addTest|andFile)\s*\(\s*"([^"]*)$/.exec(before);
         const match = m ?? inDepsCall;
@@ -402,7 +402,6 @@ export class CodeDependencyCompletionProvider implements vscode.CompletionItemPr
 export const DEPS_SELECTOR: vscode.DocumentSelector = [
     { language: 'jeka-deps' },
     { pattern: '**/jeka.project.deps' },
-    { pattern: '**/dependencies.txt' },
 ];
 
 export const CODE_SELECTOR: vscode.DocumentSelector = [

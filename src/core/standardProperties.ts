@@ -22,7 +22,6 @@ export const STANDARD_PROPERTIES: StandardProperty[] = [
     { key: 'jeka.java.distrib', description: 'Java distribution to download.', values: ['temurin', 'corretto', 'graalvm', 'zulu', 'oracle', 'liberica', 'microsoft', 'sap_machine', 'semeru'] },
     { key: 'jeka.kotlin.version', description: 'Kotlin version to compile jeka-src and project code.' },
     { key: 'jeka.classpath', description: 'Space separated list of dependencies (coordinates or paths) to add to the jeka-src classpath, typically plugins.', coordinates: true },
-    { key: 'jeka.inject.classpath', description: 'Deprecated: use `jeka.classpath`.', coordinates: true },
     { key: 'jeka.child-bases', description: 'Comma separated relative paths of the child bases of a multi-module project, `*` for all sub-dirs. Usually declared as `_jeka.child-bases`, to apply to this base only.' },
     { key: '_jeka.child-bases', description: 'Comma separated relative paths of the child bases of a multi-module project, `*` for all sub-dirs.' },
     { key: 'jeka.program.build', description: 'JeKa command to build the application when execution files are absent (when running it from source).' },

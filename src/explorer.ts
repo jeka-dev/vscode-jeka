@@ -111,7 +111,7 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
         this.disposables.push(workspace.onDidChange(() => this.refresh()));
         this.disposables.push(vscode.workspace.onDidSaveTextDocument(doc => {
             const name = path.basename(doc.uri.fsPath);
-            if (name === 'jeka.project.deps' || name === 'dependencies.txt' || name === PROPERTIES_FILE) {
+            if (name === 'jeka.project.deps' || name === PROPERTIES_FILE) {
                 this.invalidateDeps(doc.uri.fsPath);
             }
         }));
