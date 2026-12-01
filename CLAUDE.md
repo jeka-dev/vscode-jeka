@@ -38,6 +38,10 @@ The extension does not run JeKa in-process (the IntelliJ plugin uses `JkExternal
   - `cli.ts`: locating the `jeka` script (setting, `jeka.distrib.location`, PATH, `~/.jeka/bin`, managed
     distributions in `<cache>/distributions/<version>`). `.ps1` scripts run through `powershell.exe -File`.
   - `eclipse.ts`: `.classpath`/`.project` for jeka-src only bases, which `eclipse: sync` leaves without classpath.
+  - `bytecode.ts` (with `zip.ts`, a dependency-free jar reader): reads KBean class files of the KBean classpath
+    (`.jeka-work/jeka-kbean-classpath.txt` + `jeka-src-classes`) to get `@JkSuggest` values, which have CLASS
+    retention (`RuntimeInvisibleAnnotations`, invisible to reflection and absent from `--doc-md`), and enum
+    constants, following field paths through field types, superclasses and `JkMultiValue` keys.
   - `depTree.ts`, `maven.ts`, `standardProperties.ts`, `keys.ts`, `templates.ts`.
 - `src/workspace.ts`: model of the workspace bases, with caches invalidated by file watchers. Docs of classpath
   KBeans are computed by running JeKa (one at a time) and persisted in global storage.

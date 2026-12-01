@@ -8,6 +8,7 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { ClassFinder, dependencySuggestion, kbeanClasspath, suggestedKeys, suggestedValues } from './core/bytecode';
 import { kbeanName } from './core/kbeans';
 import { parseKBeanKey, matchField } from './core/keys';
 import { compareVersions, downloadRepos, findVersions, POPULAR_GROUPS, searchModules } from './core/maven';
@@ -54,6 +55,11 @@ export class CoordinateCompleter {
 
     private config() {
         return vscode.workspace.getConfiguration('jeka.completion');
+    }
+
+    /** Whether remote repositories may be queried (setting 'jeka.completion.remote'). */
+    remoteEnabled(): boolean {
+        return this.config().get<boolean>('remote', true);
     }
 
     async versions(moduleId: string, props: JekaProperties | undefined): Promise<string[]> {
@@ -230,6 +236,21 @@ export class PropertiesCompletionProvider implements vscode.CompletionItemProvid
                 }
                 items.push(item);
             }
+            // Keys suggested by @JkSuggest for a JkMultiValue field, once its path is typed ('@bundle.jpackage.options.all.')
+            const fieldPathPrefix = prefix.endsWith('.') ? prefix.substring(prefix.indexOf('.') + 1, prefix.length - 1) : '';
+            if (fieldPathPrefix !== '') {
+                const { keys, terminal } = suggestedKeys(new ClassFinder(kbeanClasspath(baseDir)), className, fieldPathPrefix);
+                for (const key of keys) {
+                    const full = `${prefix}${key}`;
+                    const item = new vscode.CompletionItem(full, vscode.CompletionItemKind.Property);
+                    item.insertText = full + (terminal ? '=' : '.');
+                    item.detail = 'Suggested key';
+                    item.range = range;
+                    item.sortText = '00' + full;
+                    item.command = { command: 'editor.action.triggerSuggest', title: 'Suggest' };
+                    items.push(item);
+                }
+            }
         }
         return new vscode.CompletionList(items, true);
     }
@@ -257,6 +278,29 @@ export class PropertiesCompletionProvider implements vscode.CompletionItemProvid
         }
         if (kbeanKey?.fieldPath) {
             const found = this.workspace.findKBean(baseDir, kbeanKey.bean);
+            const finder = new ClassFinder(kbeanClasspath(baseDir));
+            // @JkDepSuggest, read from the bytecode of the KBean classpath
+            const dependency = found ? dependencySuggestion(finder, found.className, kbeanKey.fieldPath) : undefined;
+            if (dependency?.kind === 'choices') {
+                return values(dependency.values);
+            }
+            if (dependency?.kind === 'versions') {
+                // Versions of the module on the download repos of the base, most recent first
+                if (!this.coordinates.remoteEnabled() || !dependency.moduleId.includes(':')) {
+                    return undefined;
+                }
+                const versions = await withTimeout(this.coordinates.versions(dependency.moduleId, props), 10000) ?? [];
+                return values(versions.slice(0, 60), vscode.CompletionItemKind.Constant);
+            }
+            if (dependency?.kind === 'coordinates') {
+                const search = token.trim() === '' ? dependency.hint : token;
+                return new vscode.CompletionList(await this.coordinates.items(search, range, props), true);
+            }
+            // @JkSuggest values and enum constants
+            const suggested = found ? suggestedValues(finder, found.className, kbeanKey.fieldPath) : [];
+            if (suggested.length > 0) {
+                return values(suggested);
+            }
             const info = found ? found.local ?? await withTimeout(this.workspace.kbeanInfo(baseDir, found.className), DOC_WAIT_MS)
                 : undefined;
             const field = info ? matchField(info.fields, kbeanKey.fieldPath) : undefined;

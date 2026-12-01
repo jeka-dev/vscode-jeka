@@ -4,6 +4,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it } from 'node:test';
 import { childBaseDirs, findBaseDirs, isJekaBase, locate, looksLikeProject } from '../src/core/bases';
+import {
+    ClassFinder, classOfDescriptor, dependencySuggestion, kbeanClasspath, parseClassFile, suggestedKeys,
+    suggestedValues, suggestOf, typeArgument,
+} from '../src/core/bytecode';
+import { readZipEntry } from '../src/core/zip';
 import { formatCommandLine, parseCommandLine, spawnSpec } from '../src/core/cli';
 import {
     dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, dependencyLabel, hasBaseDepTreeAsXml,
@@ -33,6 +38,80 @@ function write(file: string, content = '') {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
 }
+
+describe('bytecode', () => {
+
+    // Compiled from test/fixtures/bytecode-src, with stubs of JkSuggest and JkMultiValue
+    const JAR = path.join(FIXTURES, 'sample-kbeans.jar');
+    const KBEAN = 'sample.SampleKBean';
+
+    it('reads jar entries and class files', () => {
+        const bytes = readZipEntry(JAR, 'sample/SampleKBean.class')!;
+        const cls = parseClassFile(bytes);
+        assert.equal(cls.name, 'sample/SampleKBean');
+        assert.equal(cls.superName, 'sample/BaseBean');
+        const javaVersion = cls.fields.find(f => f.name === 'javaVersion')!;
+        assert.equal(javaVersion.descriptor, 'Ljava/lang/String;');
+        assert.deepEqual(suggestOf(javaVersion, 'value'), ['17', '21', '25']);
+        assert.equal(cls.fields.find(f => f.name === 'modes')!.signature,
+            'Ldev/jeka/core/tool/JkMultiValue<Lsample/SampleKBean$Mode;>;');
+        assert.equal(readZipEntry(JAR, 'missing/Missing.class'), undefined);
+        assert.equal(readZipEntry(path.join(FIXTURES, 'no-such.jar'), 'a.class'), undefined);
+    });
+
+    it('suggests @JkSuggest values and enum constants', () => {
+        const finder = new ClassFinder([JAR]);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'javaVersion'), ['17', '21', '25']);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'mode'), ['FAST', 'SAFE']);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'options.mode'), ['FAST', 'SAFE']);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'inherited'), ['inherited-a', 'inherited-b']);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'plain'), []);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'unknown.path'), []);
+    });
+
+    it('suggests keys and values of multi-value fields', () => {
+        const finder = new ClassFinder([JAR]);
+        // Compile-time constants are inlined in the annotation
+        assert.deepEqual(suggestedKeys(finder, KBEAN, 'options.all'), { keys: ['--constant', '--name'], terminal: true });
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'options.all.--name'), ['x', 'y']);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'options.all'), []);
+        assert.deepEqual(suggestedKeys(finder, KBEAN, 'options.nested'), { keys: ['--nested'], terminal: false });
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'modes.any'), ['FAST', 'SAFE']);
+        assert.deepEqual(suggestedKeys(finder, KBEAN, 'javaVersion').keys, []);
+    });
+
+    it('reads @JkDepSuggest as the IntelliJ plugin does', () => {
+        const finder = new ClassFinder([JAR]);
+        assert.deepEqual(dependencySuggestion(finder, KBEAN, 'agentVersion'),
+            { kind: 'versions', moduleId: 'org.jacoco:org.jacoco.agent' });
+        assert.deepEqual(dependencySuggestion(finder, KBEAN, 'choice'), { kind: 'choices', values: ['one', 'two', 'three'] });
+        assert.deepEqual(dependencySuggestion(finder, KBEAN, 'coordinate'), { kind: 'coordinates', hint: 'com.google.guava:' });
+        assert.equal(dependencySuggestion(finder, KBEAN, 'javaVersion'), undefined);
+        assert.equal(dependencySuggestion(finder, KBEAN, 'options.all.--name'), undefined);
+    });
+
+    it('finds classes in class dirs, and reads the KBean classpath of a base', () => {
+        const root = tempDir();
+        const classes = path.join(root, '.jeka-work', 'jeka-src-classes');
+        write(path.join(classes, 'sample', 'SampleKBean.class'), '');
+        fs.writeFileSync(path.join(classes, 'sample', 'SampleKBean.class'), readZipEntry(JAR, 'sample/SampleKBean.class')!);
+        write(path.join(root, '.jeka-work', 'jeka-kbean-classpath.txt'), `${JAR}${path.delimiter}${JAR}\n`);
+        const classpath = kbeanClasspath(root);
+        assert.deepEqual(classpath, [classes, JAR]);
+        const finder = new ClassFinder([classes]);
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'javaVersion'), ['17', '21', '25']);
+        // Classes not in the dir (the enum) are not found
+        assert.deepEqual(suggestedValues(finder, KBEAN, 'mode'), []);
+        assert.deepEqual(kbeanClasspath(tempDir()).length, 1);
+    });
+
+    it('parses descriptors and signatures', () => {
+        assert.equal(classOfDescriptor('La/b/C;'), 'a/b/C');
+        assert.equal(classOfDescriptor('I'), undefined);
+        assert.equal(typeArgument('La/Multi<Ljava/lang/String;>;'), 'Ljava/lang/String;');
+        assert.equal(typeArgument(undefined), undefined);
+    });
+});
 
 describe('language contributions', () => {
 
