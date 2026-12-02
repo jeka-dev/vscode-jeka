@@ -11,9 +11,11 @@ import {
     dependenciesFromClasspath, dependenciesTooltip, dependencyDescription, DependencyTrees, dependencyLabel,
     hasBaseDepTreeAsXml, parseDependencyTrees, purposeDisplay, ResolvedDependency, withJekaSrcPurpose,
 } from './core/depTree';
+import { ClassFinder, kbeanClasspath } from './core/bytecode';
 import { readJekaSrcClasspath } from './core/eclipse';
 import { KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, Location, simpleName } from './core/kbeans';
 import { cmdShorthands, CMD_PREFIX, kbeansDeclaredInProperties, parsePropertyEntries, PROPERTIES_FILE } from './core/properties';
+import { locateInClasspath, locateMethodInClasspath } from './javaNavigation';
 import { JekaRunner } from './runner';
 import { JekaWorkspace, ModuleKind, UNPRIORITIZED } from './workspace';
 
@@ -59,7 +61,8 @@ export class KBeanBoxNode {
 
 export class MethodNode {
     readonly kind = 'method';
-    constructor(readonly baseDir: string, readonly beanName: string, readonly method: KBeanMember) {
+    constructor(readonly baseDir: string, readonly className: string, readonly beanName: string,
+                readonly method: KBeanMember) {
     }
     runnable(): RunnableNode {
         const label = `${this.beanName}: ${this.method.name}`;
@@ -69,8 +72,8 @@ export class MethodNode {
 
 export class FieldNode {
     readonly kind = 'field';
-    constructor(readonly baseDir: string, readonly beanName: string, readonly field: KBeanField,
-                readonly value: string | undefined) {
+    constructor(readonly baseDir: string, readonly className: string, readonly beanName: string,
+                readonly field: KBeanField, readonly value: string | undefined) {
     }
 }
 
@@ -189,10 +192,8 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
                 }
                 item.tooltip = tooltip;
                 item.iconPath = this.icon(node.involved ? 'kbean-init.svg' : 'kbean.svg');
-                item.contextValue = node.info?.location ? 'kbean navigable' : 'kbean';
-                if (node.info?.location) {
-                    item.command = openCommand(node.info.location);
-                }
+                item.contextValue = 'kbean navigable';
+                item.command = this.navigationCommand(node);
                 return item;
             }
             case 'kbeanBox': {
@@ -208,10 +209,8 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
                 item.tooltip = new vscode.MarkdownString(`\`jeka ${node.beanName}: ${node.method.name}\`` +
                     (node.method.doc ? '\n\n' + node.method.doc : ''));
                 item.iconPath = new vscode.ThemeIcon('symbol-method');
-                item.contextValue = node.method.location ? 'runnable navigable' : 'runnable';
-                if (node.method.location) {
-                    item.command = openCommand(node.method.location);
-                }
+                item.contextValue = 'runnable navigable';
+                item.command = this.navigationCommand(node);
                 return item;
             }
             case 'field': {
@@ -229,10 +228,8 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
                 }
                 item.tooltip = tooltip;
                 item.iconPath = new vscode.ThemeIcon('symbol-field');
-                if (node.field.location) {
-                    item.contextValue = 'navigable';
-                    item.command = openCommand(node.field.location);
-                }
+                item.contextValue = 'navigable';
+                item.command = this.navigationCommand(node);
                 return item;
             }
             case 'deps': {
@@ -367,8 +364,8 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
         const props = this.workspace.properties(node.baseDir);
         const beanName = this.invocationName(node.baseDir, node.className);
         const methods = [...info.methods].sort((a, b) => a.name.localeCompare(b.name))
-            .map(method => new MethodNode(node.baseDir, beanName, method));
-        const fields = info.fields.map(field => new FieldNode(node.baseDir, beanName, field,
+            .map(method => new MethodNode(node.baseDir, node.className, beanName, method));
+        const fields = info.fields.map(field => new FieldNode(node.baseDir, node.className, beanName, field,
             props.get(`@${beanName}.${field.name}`) ?? props.get(`@${info.name}.${field.name}`)));
         return [...methods, ...fields];
     }
@@ -480,6 +477,42 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
     }
 
     /** Location of a node, for the 'Open Source' action. */
+    /** Opens the source of the node: in the workspace, or in the classpath through the Java extension. */
+    async open(node: Node): Promise<void> {
+        const local = this.locationOf(node);
+        if (local) {
+            const command = openCommand(local);
+            await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
+            return;
+        }
+        if (node.kind !== 'kbean' && node.kind !== 'method' && node.kind !== 'field') {
+            return;
+        }
+        if (!vscode.extensions.getExtension('redhat.java')) {
+            void vscode.window.showInformationMessage(
+                'Opening sources of classpath KBeans needs the Language Support for Java extension (redhat.java).');
+            return;
+        }
+        const location = await vscode.window.withProgress(
+            { location: { viewId: 'jekaExplorer' }, title: 'Locating source' }, async () => {
+                await vscode.extensions.getExtension('redhat.java')?.activate();
+                const classes = new ClassFinder(kbeanClasspath(node.baseDir)).superClasses(node.className);
+                return node.kind === 'method' ? locateMethodInClasspath(classes, node.method.name)
+                    : locateInClasspath(classes, node.kind === 'field' ? node.field.name : undefined);
+            });
+        if (location) {
+            await vscode.window.showTextDocument(location.uri, { selection: location.range, preview: true });
+        } else {
+            void vscode.window.showInformationMessage(`Source of ${node.className} not found. The Java extension ` +
+                'knows the classes of synced bases: sync this base, then wait for the Java projects to be imported.');
+        }
+    }
+
+    private navigationCommand(node: KBeanNode | MethodNode | FieldNode): vscode.Command {
+        const local = this.locationOf(node);
+        return local ? openCommand(local) : { command: 'jeka.node.open', title: 'Open Source', arguments: [node] };
+    }
+
     locationOf(node: Node): Location | undefined {
         switch (node.kind) {
             case 'cmd': return this.cmdLocation(node);

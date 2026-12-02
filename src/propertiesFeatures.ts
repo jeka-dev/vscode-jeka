@@ -5,6 +5,7 @@
 
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { ClassFinder, kbeanClasspath } from './core/bytecode';
 import { KBeanInfo } from './core/kbeans';
 import { matchField, parseKBeanKey } from './core/keys';
 import { parsePropertyEntries, PropertyEntry, PROPERTIES_FILE } from './core/properties';
@@ -102,7 +103,8 @@ export class PropertiesDefinitionProvider implements vscode.DefinitionProvider {
             }
         }
         // KBean of the classpath (jeka-core, plugins): resolved through the Java extension
-        return found ? locateInClasspath(found.className, kbeanKey.fieldPath) : undefined;
+        return found ? locateInClasspath(new ClassFinder(kbeanClasspath(baseDir)).superClasses(found.className),
+            kbeanKey.fieldPath) : undefined;
     }
 }
 

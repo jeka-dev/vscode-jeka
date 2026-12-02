@@ -766,3 +766,11 @@ describe('jeka.project.deps coordinates', () => {
             answer(200, '<versions><version>1.0</version><version>1.1</version></versions>')), ['1.1', '1.0']);
     });
 });
+
+describe('KBean superclasses', () => {
+    it('lists the class then its superclasses found in the classpath', () => {
+        const finder = new ClassFinder([path.join(FIXTURES, 'sample-kbeans.jar')]);
+        assert.deepEqual(finder.superClasses('sample.SampleKBean'), ['sample.SampleKBean', 'sample.BaseBean']);
+        assert.deepEqual(finder.superClasses('sample.Missing'), ['sample.Missing']);
+    });
+});

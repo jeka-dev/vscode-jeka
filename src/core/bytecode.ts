@@ -272,6 +272,20 @@ export class ClassFinder {
         return undefined;
     }
 
+    /**
+     * Binary names ('a.b.C$D') of the class and of its superclasses found in the classpath, Object excluded.
+     * Only the class itself if it is not found.
+     */
+    superClasses(className: string): string[] {
+        const result: string[] = [];
+        let current: string | undefined = className.replace(/\./g, '/');
+        for (let depth = 0; current && current !== 'java/lang/Object' && depth < 20; depth++) {
+            result.push(current.replace(/\//g, '.'));
+            current = this.find(current)?.superName;
+        }
+        return result;
+    }
+
     /** Names of the constants of the enum class, or undefined if it is not an enum. */
     enumConstants(internalName: string): string[] | undefined {
         const cls = this.find(internalName);

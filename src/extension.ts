@@ -182,10 +182,8 @@ export function activate(context: vscode.ExtensionContext) {
     register('jeka.node.runWithArgs', (node: unknown) => runNode(node, false, true));
     register('jeka.node.debugWithArgs', (node: unknown) => runNode(node, true, true));
     register('jeka.node.open', async (node: unknown) => {
-        const location = node && typeof node === 'object' ? explorer.locationOf(node as never) : undefined;
-        if (location) {
-            const command = openCommand(location);
-            await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
+        if (node && typeof node === 'object' && 'kind' in node) {
+            await explorer.open(node as never);
         }
     });
     register('jeka.node.copyCoordinate', async (node: unknown) => {
