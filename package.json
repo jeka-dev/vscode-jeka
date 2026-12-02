@@ -62,7 +62,11 @@
         "filenames": [
           "jeka.properties"
         ],
-        "configuration": "./language/properties-language-configuration.json"
+        "configuration": "./language/properties-language-configuration.json",
+        "icon": {
+          "light": "./media/properties.svg",
+          "dark": "./media/properties.svg"
+        }
       },
       {
         "id": "jeka-deps",
@@ -72,7 +76,11 @@
         "filenames": [
           "jeka.project.deps"
         ],
-        "configuration": "./language/deps-language-configuration.json"
+        "configuration": "./language/deps-language-configuration.json",
+        "icon": {
+          "light": "./media/dependencies.svg",
+          "dark": "./media/dependencies.svg"
+        }
       }
     ],
     "grammars": [
