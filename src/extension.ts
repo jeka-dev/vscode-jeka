@@ -8,6 +8,7 @@ import {
 import { formatCommandLine, parseCommandLine } from './core/cli';
 import { kbeanNameMatches } from './core/kbeans';
 import { cmdShorthands } from './core/properties';
+import { DepsDiagnostics } from './depsDiagnostics';
 import { installDistribution } from './distributions';
 import { BaseNode, CmdNode, DepNode, JekaExplorer, KBeanNode, MethodNode, openCommand } from './explorer';
 import {
@@ -30,7 +31,8 @@ export function activate(context: vscode.ExtensionContext) {
     const scaffold = new ScaffoldService(workspace, runner, sync, coordinates);
     const treeView = vscode.window.createTreeView('jekaExplorer', { treeDataProvider: explorer, showCollapseAll: true });
 
-    context.subscriptions.push(workspace, runner, sync, explorer, treeView, new PropertiesDiagnostics(workspace));
+    context.subscriptions.push(workspace, runner, sync, explorer, treeView, new PropertiesDiagnostics(workspace),
+        new DepsDiagnostics(workspace, coordinates));
 
     // Language features
     const codeLensSelector: vscode.DocumentSelector = [

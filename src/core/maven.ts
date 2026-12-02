@@ -94,12 +94,16 @@ function authHeaders(repo: Repo): Record<string, string> {
     return {};
 }
 
-async function fetchText(url: string, fetcher: Fetcher, headers: Record<string, string> = {}, timeoutMs = 8000):
-    Promise<string | undefined> {
+/** The response text, 'not-found' for a 404, undefined if the server could not answer. */
+async function fetchResult(url: string, fetcher: Fetcher, headers: Record<string, string> = {}, timeoutMs = 8000):
+    Promise<string | 'not-found' | undefined> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const response = await fetcher(url, { headers, signal: controller.signal });
+        if (response.status === 404) {
+            return 'not-found';
+        }
         return response.ok ? await response.text() : undefined;
     } catch {
         return undefined;
@@ -108,17 +112,32 @@ async function fetchText(url: string, fetcher: Fetcher, headers: Record<string, 
     }
 }
 
-/** Versions of 'group:artifact', from the maven-metadata.xml of the repos, newest first. */
-export async function findVersions(moduleId: string, repos: Repo[], fetcher: Fetcher = defaultFetcher): Promise<string[]> {
+async function fetchText(url: string, fetcher: Fetcher, headers: Record<string, string> = {}, timeoutMs = 8000):
+    Promise<string | undefined> {
+    const result = await fetchResult(url, fetcher, headers, timeoutMs);
+    return result === 'not-found' ? undefined : result;
+}
+
+/**
+ * Versions of 'group:artifact', from the maven-metadata.xml of the repos, newest first. Empty if every repo
+ * answered that the module does not exist, undefined if some repo could not answer.
+ */
+export async function moduleVersions(moduleId: string, repos: Repo[], fetcher: Fetcher = defaultFetcher):
+    Promise<string[] | undefined> {
     const [group, artifact] = moduleId.split(':');
     if (!group || !artifact) {
         return [];
     }
     const versions = new Set<string>();
+    let unanswered = false;
     for (const repo of repos) {
         const url = `${repo.url}/${group.replace(/\./g, '/')}/${artifact}/maven-metadata.xml`;
-        const xml = await fetchText(url, fetcher, authHeaders(repo));
-        if (!xml) {
+        const xml = await fetchResult(url, fetcher, authHeaders(repo));
+        if (xml === undefined) {
+            unanswered = true;
+            continue;
+        }
+        if (xml === 'not-found') {
             continue;
         }
         for (const m of xml.matchAll(/<version>\s*([^<\s]+)\s*<\/version>/g)) {
@@ -128,7 +147,15 @@ export async function findVersions(moduleId: string, repos: Repo[], fetcher: Fet
             break;
         }
     }
+    if (versions.size === 0 && unanswered) {
+        return undefined;
+    }
     return [...versions].sort((a, b) => compareVersions(b, a));
+}
+
+/** Versions of 'group:artifact', from the maven-metadata.xml of the repos, newest first. */
+export async function findVersions(moduleId: string, repos: Repo[], fetcher: Fetcher = defaultFetcher): Promise<string[]> {
+    return (await moduleVersions(moduleId, repos, fetcher)) ?? [];
 }
 
 // The search API of Maven Central caps rows at 200 (more silently gives 20), and hangs on wildcard queries

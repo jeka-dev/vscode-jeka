@@ -42,6 +42,8 @@ The extension does not run JeKa in-process (the IntelliJ plugin uses `JkExternal
     (`.jeka-work/jeka-kbean-classpath.txt` + `jeka-src-classes`) to get `@JkSuggest` values, which have CLASS
     retention (`RuntimeInvisibleAnnotations`, invisible to reflection and absent from `--doc-md`), and enum
     constants, following field paths through field types, superclasses and `JkMultiValue` keys.
+  - `depsFile.ts`: coordinates of `jeka.project.deps` (`JkDependenciesTxt`, `JkCoordinate#of`), checked against
+    the `maven-metadata.xml` of the download repos by `src/depsDiagnostics.ts`.
   - `depTree.ts`, `maven.ts`, `standardProperties.ts`, `keys.ts`, `templates.ts`.
 - `src/workspace.ts`: model of the workspace bases, with caches invalidated by file watchers. Docs of classpath
   KBeans are computed by running JeKa (one at a time) and persisted in global storage.

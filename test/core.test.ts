@@ -19,7 +19,8 @@ import {
     extractJkDoc, kbeanName, kbeanNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
     selectKBeans, splitClassName,
 } from '../src/core/kbeans';
-import { compareVersions, downloadRepos, findGroupModules, findVersions, searchModules } from '../src/core/maven';
+import { compareVersions, downloadRepos, findGroupModules, findVersions, moduleVersions, searchModules } from '../src/core/maven';
+import { isPlainVersion, parseDepsCoordinates } from '../src/core/depsFile';
 import {
     cmdShorthands, interpolate, JekaProperties, kbeansDeclaredInProperties, parsePropertyEntries, parseProperties,
     readBaseProperties,
@@ -707,5 +708,61 @@ describe('eclipse files for jeka-src bases', () => {
         assert.ok(!hasJekaClasspath(root));
         write(path.join(root, '.classpath'), '<classpath></classpath>');
         assert.ok(hasJekaClasspath(root));
+    });
+});
+
+describe('jeka.project.deps coordinates', () => {
+    it('parses modules and versions with their positions', () => {
+        const text = [
+            '# comment',
+            '[version]',
+            'org.springframework.boot:spring-boot-dependencies:4.2.0@pom',
+            'com.fasterxml.jackson.core:*:2.18.1',
+            '[compile]',
+            '  com.google.guava:guava:33.3.1-jre  # trailing',
+            'org.acme:lib',
+            'org.acme:native:linux:jar:1.0',
+            'org.acme:other:linux:jar:',
+            '!! commons-logging:commons-logging',
+            'libs/foo.jar',
+            'C:\libs\foo.jar',
+            'org.acme:lib:${lib.version}',
+        ].join('\n');
+        const entries = parseDepsCoordinates(text);
+        assert.deepEqual(entries.map(e => [e.line, e.moduleId, e.version, e.exclusion]), [
+            [2, 'org.springframework.boot:spring-boot-dependencies', '4.2.0', false],
+            [5, 'com.google.guava:guava', '33.3.1-jre', false],
+            [6, 'org.acme:lib', undefined, false],
+            [7, 'org.acme:native', '1.0', false],
+            [8, 'org.acme:other', undefined, false],
+            [9, 'commons-logging:commons-logging', undefined, true],
+        ]);
+        const guava = entries[1];
+        const line = text.split('\n')[5];
+        assert.equal(line.substring(guava.moduleStart, guava.moduleEnd), 'com.google.guava:guava');
+        assert.equal(line.substring(guava.versionStart, guava.versionEnd), '33.3.1-jre');
+        const bom = entries[0];
+        assert.equal(text.split('\n')[2].substring(bom.versionStart, bom.versionEnd), '4.2.0');
+        const excluded = entries[5];
+        assert.equal(text.split('\n')[9].substring(excluded.moduleStart, excluded.moduleEnd), 'commons-logging:commons-logging');
+    });
+
+    it('tells plain versions from ranges, dynamic versions and snapshots', () => {
+        assert.ok(isPlainVersion('3.6.3.Final'));
+        assert.ok(!isPlainVersion('[1.0,2.0)'));
+        assert.ok(!isPlainVersion('1.+'));
+        assert.ok(!isPlainVersion('1.0-SNAPSHOT'));
+        assert.ok(!isPlainVersion('latest.release'));
+    });
+
+    it('tells missing modules from unreachable repositories', async () => {
+        const answer = (status: number, body = '') => async () =>
+            ({ ok: status === 200, status, text: async () => body });
+        const repos = downloadRepos(undefined);
+        assert.deepEqual(await moduleVersions('org.acme:none', repos, answer(404)), []);
+        assert.equal(await moduleVersions('org.acme:lib', repos, answer(503)), undefined);
+        assert.equal(await moduleVersions('org.acme:lib', repos, async () => { throw new Error('offline'); }), undefined);
+        assert.deepEqual(await moduleVersions('org.acme:lib', repos,
+            answer(200, '<versions><version>1.0</version><version>1.1</version></versions>')), ['1.1', '1.0']);
     });
 });

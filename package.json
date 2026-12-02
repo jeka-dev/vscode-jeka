@@ -464,6 +464,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Flag `@kbean.field` keys of `jeka.properties` that match no field of a known KBean."
+        },
+        "jeka.diagnostics.unresolvedDependencies": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Flag coordinates of `jeka.project.deps` whose module or version is not found in the download repositories (`jeka.repos.download`). Needs `#jeka.completion.remote#`."
         }
       }
     }

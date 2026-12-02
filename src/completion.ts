@@ -12,7 +12,7 @@ import { ClassFinder, dependencySuggestion, kbeanClasspath, suggestedKeys, sugge
 import { kbeanName } from './core/kbeans';
 import { parseKBeanKey, matchField } from './core/keys';
 import {
-    compareVersions, downloadRepos, findGroupModules, findVersions, POPULAR_GROUPS, searchModules,
+    compareVersions, downloadRepos, findGroupModules, moduleVersions, POPULAR_GROUPS, searchModules,
 } from './core/maven';
 import { JekaProperties, PROPERTIES_FILE } from './core/properties';
 import { findStandardProperty, isCoordinatesKey, STANDARD_PROPERTIES } from './core/standardProperties';
@@ -55,6 +55,7 @@ export class CoordinateCompleter {
     private readonly searchCache = new TimedCache<string[]>();
     private readonly groupCache = new TimedCache<string[]>();
     private readonly versionCache = new TimedCache<string[]>();
+    private readonly pendingVersions = new Map<string, Promise<string[] | undefined>>();
 
     private config() {
         return vscode.workspace.getConfiguration('jeka.completion');
@@ -77,10 +78,25 @@ export class CoordinateCompleter {
     }
 
     async versions(moduleId: string, props: JekaProperties | undefined): Promise<string[]> {
-        let result = this.versionCache.get(moduleId);
+        return (await this.moduleVersions(moduleId, props)) ?? [];
+    }
+
+    /** Versions of the module, empty if it does not exist, undefined if the repos could not answer. */
+    async moduleVersions(moduleId: string, props: JekaProperties | undefined): Promise<string[] | undefined> {
+        const repos = downloadRepos(props);
+        const key = `${repos.map(r => r.url).join(',')}|${moduleId}`;
+        let result = this.versionCache.get(key);
         if (!result) {
-            result = await findVersions(moduleId, downloadRepos(props));
-            this.versionCache.set(moduleId, result);
+            const pending = this.pendingVersions.get(key) ?? moduleVersions(moduleId, repos);
+            this.pendingVersions.set(key, pending);
+            try {
+                result = await pending;
+            } finally {
+                this.pendingVersions.delete(key);
+            }
+            if (result) {
+                this.versionCache.set(key, result);
+            }
         }
         return result;
     }
