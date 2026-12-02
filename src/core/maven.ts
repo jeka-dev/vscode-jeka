@@ -131,31 +131,84 @@ export async function findVersions(moduleId: string, repos: Repo[], fetcher: Fet
     return [...versions].sort((a, b) => compareVersions(b, a));
 }
 
-/**
- * Searches 'group:artifact' coordinates matching the text in Maven Central, with its search API.
- * The text is either free text, or 'group:artifactPrefix'.
- */
-export async function searchModules(text: string, searchUrl: string, fetcher: Fetcher = defaultFetcher):
-    Promise<string[]> {
-    let query: string;
-    if (text.includes(':')) {
-        const [group, artifact] = text.split(':');
-        query = `g:"${group}"` + (artifact ? ` AND a:${artifact}*` : '');
-    } else {
-        query = text.includes('.') ? `g:${text}*` : text;
+// The search API of Maven Central caps rows at 200 (more silently gives 20), and hangs on wildcard queries
+// ('a:spring-boot-*'): artifacts of a group are fetched with a plain group query, and filtered locally.
+const SEARCH_ROWS = 200;
+const MAX_GROUP_PAGES = 3;
+
+interface SearchPage {
+    modules: string[];
+    numFound: number;
+}
+
+// The search API answers in well under a second, but sometimes hangs on a request that succeeds when sent again
+const SEARCH_TIMEOUT_MS = 5000;
+const SEARCH_ATTEMPTS = 2;
+
+async function searchPage(query: string, start: number, searchUrl: string, fetcher: Fetcher): Promise<SearchPage | undefined> {
+    const url = `${searchUrl}?q=${encodeURIComponent(query)}&rows=${SEARCH_ROWS}&start=${start}&wt=json`;
+    let json: string | undefined;
+    for (let attempt = 0; attempt < SEARCH_ATTEMPTS && json === undefined; attempt++) {
+        json = await fetchText(url, fetcher, {}, SEARCH_TIMEOUT_MS);
     }
-    const url = `${searchUrl}?q=${encodeURIComponent(query)}&rows=80&wt=json`;
-    const json = await fetchText(url, fetcher);
     if (!json) {
-        return [];
+        return undefined;
     }
     try {
-        const docs = JSON.parse(json)?.response?.docs as { g: string; a: string }[] | undefined;
-        const result = (docs ?? []).map(doc => `${doc.g}:${doc.a}`);
-        return [...new Set(result)].sort();
+        const response = JSON.parse(json)?.response;
+        const docs = (response?.docs ?? []) as { g: string; a: string }[];
+        return { modules: docs.map(doc => `${doc.g}:${doc.a}`), numFound: Number(response?.numFound ?? docs.length) };
     } catch {
-        return [];
+        return undefined;
     }
+}
+
+/**
+ * All 'group:artifact' modules of the group in Maven Central, sorted. Undefined if the search failed, so that
+ * callers don't cache a failure.
+ */
+export async function findGroupModules(group: string, searchUrl: string, fetcher: Fetcher = defaultFetcher):
+    Promise<string[] | undefined> {
+    const modules = new Set<string>();
+    for (let page = 0; page < MAX_GROUP_PAGES; page++) {
+        const result = await searchPage(`g:"${group}"`, page * SEARCH_ROWS, searchUrl, fetcher);
+        if (!result) {
+            if (page === 0) {
+                return undefined;
+            }
+            break;  // further pages are a bonus: keep what was found
+        }
+        result.modules.forEach(m => modules.add(m));
+        if (result.modules.length < SEARCH_ROWS || modules.size >= result.numFound) {
+            break;
+        }
+    }
+    return [...modules].sort();
+}
+
+/**
+ * Searches 'group:artifact' coordinates matching the text in Maven Central, with its search API.
+ * The text is either 'group:artifactPrefix' (the group's modules filtered by prefix), a group or group prefix
+ * (containing dots), or free text.
+ */
+export async function searchModules(text: string, searchUrl: string, fetcher: Fetcher = defaultFetcher,
+    groupModules: (group: string) => Promise<string[] | undefined> = group => findGroupModules(group, searchUrl, fetcher)):
+    Promise<string[]> {
+    if (text.includes(':')) {
+        const [group, artifact] = text.split(':');
+        return ((await groupModules(group)) ?? []).filter(m => m.startsWith(`${group}:${artifact}`));
+    }
+    if (text.includes('.')) {
+        // A complete group answers fast; a group prefix needs a wildcard query, which may time out
+        const exact = await groupModules(text);
+        if (exact && exact.length > 0) {
+            return exact;
+        }
+        const page = await searchPage(`g:${text}*`, 0, searchUrl, fetcher);
+        return [...new Set(page?.modules ?? [])].sort();
+    }
+    const page = await searchPage(text, 0, searchUrl, fetcher);
+    return [...new Set(page?.modules ?? [])].sort();
 }
 
 /** Groups suggested when nothing is typed yet. */

@@ -19,7 +19,7 @@ import {
     extractJkDoc, kbeanName, kbeanNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
     selectKBeans, splitClassName,
 } from '../src/core/kbeans';
-import { compareVersions, downloadRepos, findVersions, searchModules } from '../src/core/maven';
+import { compareVersions, downloadRepos, findGroupModules, findVersions, searchModules } from '../src/core/maven';
 import {
     cmdShorthands, interpolate, JekaProperties, kbeansDeclaredInProperties, parsePropertyEntries, parseProperties,
     readBaseProperties,
@@ -581,16 +581,42 @@ describe('maven', () => {
         assert.equal(urls[0], 'https://repo.maven.apache.org/maven2/org/acme/lib/maven-metadata.xml');
     });
 
-    it('searches modules', async () => {
-        let requested = '';
-        const fetcher = async (url: string) => {
-            requested = url;
-            return { ok: true, status: 200, text: async () => JSON.stringify({ response: { docs: [
-                { g: 'org.acme', a: 'b' }, { g: 'org.acme', a: 'a' }, { g: 'org.acme', a: 'a' }] } }) };
-        };
-        const found = await searchModules('org.acme:a', 'https://search', fetcher);
-        assert.deepEqual(found, ['org.acme:a', 'org.acme:b']);
-        assert.ok(decodeURIComponent(requested).includes('g:"org.acme" AND a:a*'));
+    // Fake search API: the modules of 'org.acme', 200 rows per page as Maven Central caps them
+    const acme = [...Array(250).keys()].map(i => `artifact-${String(i).padStart(3, '0')}`).concat(['spring-boot-x', 'spring-boot']);
+    const searchFetcher = (requested: string[], failing = false) => async (url: string) => {
+        requested.push(decodeURIComponent(url));
+        const params = new URL(url).searchParams;
+        if (failing || params.get('q') !== 'g:"org.acme"') {
+            return { ok: failing ? false : true, status: failing ? 504 : 200,
+                text: async () => JSON.stringify({ response: { numFound: 0, docs: [] } }) };
+        }
+        const start = Number(params.get('start'));
+        const docs = acme.slice(start, start + Number(params.get('rows'))).map(a => ({ g: 'org.acme', a }));
+        return { ok: true, status: 200, text: async () => JSON.stringify({ response: { numFound: acme.length, docs } }) };
+    };
+
+    it('searches modules of a group by artifact prefix, without wildcard query', async () => {
+        const requested: string[] = [];
+        const found = await searchModules('org.acme:spring-boot', 'https://search', searchFetcher(requested));
+        assert.deepEqual(found, ['org.acme:spring-boot', 'org.acme:spring-boot-x']);
+        // Wildcard queries hang on Maven Central: only plain group queries, by pages of 200
+        assert.ok(requested.every(url => url.includes('q=g:"org.acme"&rows=200')));
+        assert.deepEqual(requested.map(url => new URL(url).searchParams.get('start')), ['0', '200']);
+        const all = await findGroupModules('org.acme', 'https://search', searchFetcher([]));
+        assert.equal(all!.length, 252);
+    });
+
+    it('searches complete groups first, and reports failures', async () => {
+        const requested: string[] = [];
+        assert.equal((await searchModules('org.acme', 'https://search', searchFetcher(requested))).length, 252);
+        assert.ok(!requested.some(url => url.includes('*')));
+        const failed: string[] = [];
+        assert.equal(await findGroupModules('org.acme', 'https://search', searchFetcher(failed, true)), undefined);
+        assert.equal(failed.length, 2);  // retried once
+        assert.deepEqual(await searchModules('org.acme:x', 'https://search', searchFetcher([], true)), []);
+        const prefix: string[] = [];
+        await searchModules('org.ac', 'https://search', searchFetcher(prefix));
+        assert.ok(prefix[prefix.length - 1].includes('q=g:org.ac*'));
     });
 
     it('reads download repos', () => {

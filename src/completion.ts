@@ -11,7 +11,9 @@ import * as vscode from 'vscode';
 import { ClassFinder, dependencySuggestion, kbeanClasspath, suggestedKeys, suggestedValues } from './core/bytecode';
 import { kbeanName } from './core/kbeans';
 import { parseKBeanKey, matchField } from './core/keys';
-import { compareVersions, downloadRepos, findVersions, POPULAR_GROUPS, searchModules } from './core/maven';
+import {
+    compareVersions, downloadRepos, findGroupModules, findVersions, POPULAR_GROUPS, searchModules,
+} from './core/maven';
 import { JekaProperties, PROPERTIES_FILE } from './core/properties';
 import { findStandardProperty, isCoordinatesKey, STANDARD_PROPERTIES } from './core/standardProperties';
 import { JekaWorkspace } from './workspace';
@@ -51,10 +53,22 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined>
 export class CoordinateCompleter {
 
     private readonly searchCache = new TimedCache<string[]>();
+    private readonly groupCache = new TimedCache<string[]>();
     private readonly versionCache = new TimedCache<string[]>();
 
     private config() {
         return vscode.workspace.getConfiguration('jeka.completion');
+    }
+
+    private async groupModules(group: string, searchUrl: string): Promise<string[] | undefined> {
+        let result = this.groupCache.get(group);
+        if (!result) {
+            result = await findGroupModules(group, searchUrl);
+            if (result) {
+                this.groupCache.set(group, result);
+            }
+        }
+        return result;
     }
 
     /** Whether remote repositories may be queried (setting 'jeka.completion.remote'). */
@@ -94,8 +108,11 @@ export class CoordinateCompleter {
             let found = this.searchCache.get(token);
             if (!found) {
                 const searchUrl = this.config().get<string>('searchUrl', 'https://search.maven.org/solrsearch/select');
-                found = await searchModules(token, searchUrl);
-                this.searchCache.set(token, found);
+                // Modules of a group are cached per group, so typing the artifact filters them without request
+                found = await searchModules(token, searchUrl, undefined, group => this.groupModules(group, searchUrl));
+                if (found.length > 0) {
+                    this.searchCache.set(token, found);
+                }
             }
             suggestions = found;
         }
