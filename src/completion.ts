@@ -75,7 +75,6 @@ export class CoordinateCompleter {
         const remote = this.config().get<boolean>('remote', true);
         const colons = (token.match(/:/g) ?? []).length;
         let suggestions: string[];
-        let versionMode = false;
         if (token.trim() === '') {
             suggestions = POPULAR_GROUPS;
         } else if (colons >= 2) {
@@ -84,9 +83,10 @@ export class CoordinateCompleter {
             }
             const [group, artifact] = token.split(':');
             const versions = await this.versions(`${group}:${artifact}`, props);
+            // Only versions are displayed, replacing what follows 'group:artifact:'
             const prefix = token.substring(0, token.indexOf(':', token.indexOf(':') + 1) + 1);
-            suggestions = versions.slice(0, 60).map(v => prefix + v);
-            versionMode = true;
+            const versionRange = new vscode.Range(range.start.translate(0, prefix.length), range.end);
+            return versions.slice(0, 60).map((v, i) => this.item(v, versionRange, i, true));
         } else {
             if (!remote || token.length < 2) {
                 return POPULAR_GROUPS.filter(g => g.startsWith(token)).map((g, i) => this.item(g, range, i, false));
@@ -99,7 +99,7 @@ export class CoordinateCompleter {
             }
             suggestions = found;
         }
-        return suggestions.map((s, i) => this.item(s, range, i, versionMode));
+        return suggestions.map((s, i) => this.item(s, range, i, false));
     }
 
     private item(coordinate: string, range: vscode.Range, index: number, version: boolean): vscode.CompletionItem {
@@ -357,13 +357,14 @@ export class DepsCompletionProvider implements vscode.CompletionItemProvider {
             return [...await this.coordinates.items('', range, props), ...sections];
         }
         // Exclusions start with '!' or '!!'
-        const exclusion = /^!{1,2}/.exec(trimmed)?.[0] ?? '';
+        const exclusion = /^!{1,2}\s*/.exec(trimmed)?.[0] ?? '';
+        // The range starts exactly at the token, so that version items can replace only what follows 'group:artifact:'
         const tokenStart = start + exclusion.length;
         const end = tokenEnd(lineText, position.character, ' \t#');
         const range = new vscode.Range(position.line, tokenStart, position.line, end);
         const baseDir = this.workspace.baseDirOf(document.uri.fsPath);
         const props = baseDir ? this.workspace.properties(baseDir) : undefined;
-        const token = lineText.substring(tokenStart, position.character).trim();
+        const token = lineText.substring(tokenStart, position.character).trimEnd();
         return new vscode.CompletionList(await this.coordinates.items(token, range, props), true);
     }
 }
