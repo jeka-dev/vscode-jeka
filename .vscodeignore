@@ -10,3 +10,4 @@ CLAUDE.md
 .gitignore
 node_modules/**
 .claude/**
+.github/**

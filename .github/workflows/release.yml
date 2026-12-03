@@ -1,0 +1,92 @@
+# Releases the extension when a version tag is pushed:
+#
+#   1. set "version" in package.json and its section in CHANGELOG.md ('## 0.2.0'), commit,
+#   2. git tag v0.2.0 && git push origin v0.2.0
+#
+# The .vsix is built and tested, attached to a GitHub release (notes taken from CHANGELOG.md), then published to
+# the VS Code Marketplace and to Open VSX when their tokens are set as repository secrets:
+#   - VSCE_PAT: Azure DevOps personal access token, scope 'Marketplace > Manage', of the 'jeka-dev' publisher,
+#   - OVSX_PAT: open-vsx.org access token, of a member of the 'jeka-dev' namespace.
+# A store whose secret is missing is skipped. A failed publication can be retried by re-running the job.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write  # to create the GitHub release
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Check the tag matches package.json
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $VERSION of package.json"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Package
+        run: npx --yes @vscode/vsce package -o "jeka-$VERSION.vsix"
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          # Lines between '## <version>' and the next '## ' heading
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::warning::No '## $VERSION' section in CHANGELOG.md"
+            echo "Release $VERSION" > release-notes.md
+          fi
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "jeka-$VERSION.vsix" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "jeka-$VERSION.vsix" --title "$VERSION" --notes-file release-notes.md
+          fi
+
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::notice::VSCE_PAT secret not set: VS Code Marketplace skipped"
+          else
+            npx --yes @vscode/vsce publish --packagePath "jeka-$VERSION.vsix" --skip-duplicate
+          fi
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "::notice::OVSX_PAT secret not set: Open VSX skipped"
+          else
+            npx --yes ovsx publish "jeka-$VERSION.vsix" --skip-duplicate
+          fi

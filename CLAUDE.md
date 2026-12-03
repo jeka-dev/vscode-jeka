@@ -19,6 +19,10 @@ npx @vscode/vsce package        # builds the .vsix
 
 F5 (`.vscode/launch.json`) launches an Extension Development Host.
 
+Releases: set `version` in `package.json` and a `## <version>` section in `CHANGELOG.md`, commit, then push a
+`v<version>` tag. `.github/workflows/release.yml` tests, packages, creates the GitHub release with the `.vsix`, and
+publishes to the VS Code Marketplace and Open VSX if the `VSCE_PAT` / `OVSX_PAT` secrets are set.
+
 ## Architecture
 
 Contributions (commands, views, menus, languages, settings, task type) are declared in `package.json`.
