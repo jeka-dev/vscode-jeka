@@ -19,7 +19,8 @@ The *JeKa* view, in the activity bar, shows each JeKa base of the workspace with
 * the child bases declared with `_jeka.child-bases`.
 
 Click the ▶ or 🐞 buttons of a method or command to run or debug it. The context menu also offers to run with extra
-arguments. Clicking an item opens its source.
+arguments. Clicking an item opens its source: KBeans of `jeka-src`, but also of jeka-core and plugins (with their
+inherited methods and fields), through the Java extension once the base is synced.
 
 ### Run and debug
 
@@ -61,13 +62,18 @@ Set `jeka.sync.ide` to `intellij` to generate `.iml` files instead, or to `none`
 * **`jeka.properties`**: standard properties, KBean activation (`@project=on`), KBean fields
   (`@project.pack.jarType=`), and values: dependency coordinates and versions (`jeka.classpath`,
   `@project.dependencies.compile`...), booleans, Java versions and distributions, JeKa versions, KBean names.
+  Values declared with `@JkSuggest` or `@JkDepSuggest` on KBean fields, and enum constants, are suggested too: they
+  are read from the bytecode of the KBean classpath.
 * **`jeka.project.deps`**: sections (`[compile]`, `[test]`...), group ids, artifact ids and
   versions.
 * **Java and Kotlin code**: coordinates in `@JkDep("...")`, and in dependency calls
   (`.add("...")`) of `jeka-src`.
 * Hover on `jeka.properties` keys shows the documentation of KBeans, fields and standard properties.
-  *Go to Definition* on `@kbean.field` keys opens the field of local KBeans.
+  *Go to Definition* on `@kbean.field` keys opens the field, in local KBeans or, through the Java extension, in
+  KBeans of jeka-core and plugins.
 * Keys matching no field of a known KBean are flagged.
+* In `jeka.project.deps`, modules and versions not found in the download repositories are underlined as errors
+  (setting `jeka.diagnostics.unresolvedDependencies`).
 
 Group and artifact ids are searched in Maven Central. Versions are read from the `maven-metadata.xml` of the
 repositories of `jeka.repos.download` (Maven Central by default).
