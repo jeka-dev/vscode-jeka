@@ -1,5 +1,9 @@
 # JeKa for Visual Studio Code
 
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/jeka-dev.jeka?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=jeka-dev.jeka)
+
+Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=jeka-dev.jeka).
+
 VS Code extension for the [JeKa build tool](https://jeka.dev).
 It lets you synchronize, explore, run, debug and scaffold JeKa projects without leaving the editor.
 
