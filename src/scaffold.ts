@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { isJeka012, jekaNames, parseJekaVersion } from './core/jekaVersions';
 import { compareVersions } from './core/maven';
 import { PROPERTIES_FILE } from './core/properties';
 import { BUILTIN_TEMPLATES, JEKA_VERSION_TOKEN, PROJECT_LAYOUT_TOKEN, resolveTemplateArgs, ScaffoldTemplate } from './core/templates';
@@ -57,7 +58,22 @@ export class ScaffoldService {
         if (jekaVersion === undefined) {
             return;
         }
-        await this.run(dir, resolveTemplateArgs(template.template.args, jekaVersion, simpleLayout));
+        // The picked version runs the scaffold, so that the generated code matches it (JeKa 0.12 renamed BaseKBean).
+        const versionArgs = jekaVersion !== '' ? [`-Djeka.version=${jekaVersion}`] : [];
+        const runningVersion = jekaVersion !== '' ? jekaVersion : await this.scriptVersion(dir);
+        const kbean = jekaNames(isJeka012(runningVersion)).jekasrcKBean;
+        await this.run(dir, [...versionArgs,
+            ...resolveTemplateArgs(template.template.args, jekaVersion, simpleLayout, kbean)]);
+    }
+
+    /** Version of JeKa run by the jeka script in the dir, without 'jeka.version'; undefined if unknown. */
+    private async scriptVersion(dir: string): Promise<string | undefined> {
+        fs.mkdirSync(dir, { recursive: true });
+        const result = await this.runner.runCaptured(dir, ['--version'], { silent: true, noExtraOptions: true });
+        if (!result || result.exitCode !== 0) {
+            return undefined;
+        }
+        return result.stdout.split(/\r?\n/).map(line => line.trim()).reverse().find(line => parseJekaVersion(line));
     }
 
     private async targetDir(target?: vscode.Uri | string): Promise<string | undefined> {

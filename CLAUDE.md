@@ -32,7 +32,8 @@ The extension does not run JeKa in-process (the IntelliJ plugin uses `JkExternal
 
 - `src/core/` is pure Node code, without `vscode` import, so it is unit-tested. It ports JeKa logic:
   - `properties.ts`: `jeka.properties` parsing and inheritance (mirrors `PropertiesHandler`: `_` keys local to a
-    base, `+` keys appending to the parent value, `${}` interpolation, global properties as fallback; command
+    base, `+` keys appending to the parent value, `${}` interpolation, `jeka.root=true` stopping inheritance, the
+    `jeka.local.properties` of the build root overriding, global properties as fallback; command
     shorthands exclude global properties as `JkExternalToolApi#getCmdShorthandsProperties` does).
   - `bases.ts`: base dir detection (`JkExternalToolApi#isJekaProject`) and `jeka.child-bases` (`RunbaseGraph`).
     A declared child base runs from its parent dir with `-cb=<relative path>` (ModulePathInfo of the IntelliJ plugin).
@@ -48,6 +49,10 @@ The extension does not run JeKa in-process (the IntelliJ plugin uses `JkExternal
     constants, following field paths through field types, superclasses and `JkMultiValue` keys.
   - `depsFile.ts`: coordinates of `jeka.project.deps` (`JkDependenciesTxt`, `JkCoordinate#of`), checked against
     the `maven-metadata.xml` of the download repos by `src/depsDiagnostics.ts`.
+  - `jekaVersions.ts`: names that depend on the JeKa version of a base. JeKa 0.12 renamed the `base` KBean
+    `jekasrc` (`BaseKBean` → `JekasrcKBean`), `nodeJs` → `nodejs` (`@JkFormerNames`), and `--duration` →
+    `--log-duration`. The version comes from `jeka.version`, else from the cached KBean classes. When it is unknown,
+    the former names are used, because they work with both versions.
   - `depTree.ts`, `maven.ts`, `standardProperties.ts`, `keys.ts`, `templates.ts`.
 - `src/workspace.ts`: model of the workspace bases, with caches invalidated by file watchers. Docs of classpath
   KBeans are computed by running JeKa (one at a time) and persisted in global storage.

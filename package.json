@@ -60,7 +60,8 @@
           "JeKa Properties"
         ],
         "filenames": [
-          "jeka.properties"
+          "jeka.properties",
+          "jeka.local.properties"
         ],
         "configuration": "./language/properties-language-configuration.json",
         "icon": {
@@ -440,7 +441,7 @@
         "jeka.scaffold.templates": {
           "type": "array",
           "default": [],
-          "markdownDescription": "Extra templates offered by **JeKa: Scaffold...**. `args` is the JeKa command line, where `${jeka.version}` and `${projectLayoutOptions}` are replaced by the chosen JeKa version and layout options.",
+          "markdownDescription": "Extra templates offered by **JeKa: Scaffold...**. `args` is the JeKa command line, where `${jeka.version}` and `${projectLayoutOptions}` are replaced by the chosen JeKa version and layout options, and `${jekasrc}` by the name of the KBean building jeka-src (`jekasrc` since JeKa 0.12, `base` before).",
           "items": {
             "type": "object",
             "required": [

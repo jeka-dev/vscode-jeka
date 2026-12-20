@@ -5,6 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { kbeanFormerNames } from './jekaVersions';
 import { JEKA_WORK_DIR, KBEAN_CLASSES_CACHE_FILE, KBEAN_INIT_STORE_FILE } from './locations';
 import { parseProperties } from './properties';
 
@@ -79,6 +80,20 @@ export function kbeanNameMatches(className: string, candidate: string | undefine
         return uncapitalizedSimple === candidate + SUFFIX;
     }
     return false;
+}
+
+/** Whether the candidate is a name of the KBean class, or one of its former names (@JkFormerNames, JeKa 0.12+). */
+export function kbeanNameOrFormerNameMatches(className: string, candidate: string | undefined): boolean {
+    return kbeanNameMatches(className, candidate) || (!!candidate && kbeanFormerNames(className).includes(candidate));
+}
+
+/**
+ * The KBean class of the name, among the class names: one whose name matches, else one having it as former name,
+ * as KBeanFormerNames#findClassName does.
+ */
+export function findKBeanClass<T>(candidates: T[], name: string, className: (candidate: T) => string): T | undefined {
+    return candidates.find(c => kbeanNameMatches(className(c), name))
+        ?? candidates.find(c => kbeanFormerNames(className(c)).includes(name));
 }
 
 /** Fully qualified names of the KBeans found in the classpath of the base, at its last run. */

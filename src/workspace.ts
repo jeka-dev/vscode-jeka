@@ -9,15 +9,19 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { BaseLocation, baseDirOf, childBaseDirs, findBaseDirs, locate, looksLikeProject, samePath } from './core/bases';
 import {
-    InitKBeans, KBeanDoc, KBeanInfo, kbeanName, kbeanNameMatches, parseDocMd, parseSource, readCachedKBeanClasses,
-    readInitKBeans, selectKBeans,
+    findKBeanClass, InitKBeans, KBeanDoc, KBeanInfo, kbeanName, kbeanNameOrFormerNameMatches, parseDocMd, parseSource,
+    readCachedKBeanClasses, readInitKBeans, selectKBeans,
 } from './core/kbeans';
+import { BASE_KBEAN, isJeka012, JEKASRC_KBEAN, jekaNames, JekaNames } from './core/jekaVersions';
 import { JEKA_SRC_DIR, JEKA_WORK_DIR, PROJECT_DEPS_FILE } from './core/locations';
-import { JekaProperties, kbeansDeclaredInProperties, PROPERTIES_FILE, readBaseProperties } from './core/properties';
+import {
+    JekaProperties, kbeansDeclaredInProperties, LOCAL_PROPERTIES_FILE, PROPERTIES_FILE, readBaseProperties,
+} from './core/properties';
 import type { JekaRunner } from './runner';
 
 export const PROJECT_KBEAN = 'dev.jeka.core.tool.builtins.project.ProjectKBean';
-export const BASE_KBEAN = 'dev.jeka.core.tool.builtins.base.BaseKBean';
+/** The KBean building jeka-src: 'jekasrc' since JeKa 0.12, 'base' before. */
+export const JEKASRC_KBEANS = [JEKASRC_KBEAN, BASE_KBEAN];
 
 /** KBeans displayed last, as in the IntelliJ plugin. */
 export const UNPRIORITIZED = ['nexus', 'maven', 'intellij', 'eclipse', 'git', 'scaffold', 'setup', 'app'];
@@ -50,6 +54,7 @@ export class JekaWorkspace implements vscode.Disposable {
         this.loadPersistedDocs();
         const watchers = [
             '**/jeka.properties',
+            `**/${LOCAL_PROPERTIES_FILE}`,
             '**/jeka.project.deps',
             `**/${JEKA_SRC_DIR}/**`,
             `**/${JEKA_WORK_DIR}/*.txt`,
@@ -87,6 +92,9 @@ export class JekaWorkspace implements vscode.Disposable {
         if (path.basename(file) === PROPERTIES_FILE) {
             this.propsCache.clear();
             this.baseDirsCache = undefined;
+        }
+        if (path.basename(file) === LOCAL_PROPERTIES_FILE) {
+            this.propsCache.clear();
         }
         for (const baseDir of [...this.localKBeansCache.keys()]) {
             if (file.startsWith(baseDir)) {
@@ -226,18 +234,23 @@ export class JekaWorkspace implements vscode.Disposable {
         return readCachedKBeanClasses(baseDir);
     }
 
+    /** Command-line names for the JeKa version of the base ('jekasrc:' or 'base:'...). */
+    jekaNames(baseDir: string): JekaNames {
+        return jekaNames(isJeka012(this.properties(baseDir).get('jeka.version'), this.cachedKBeanClasses(baseDir)));
+    }
+
     moduleKind(baseDir: string): ModuleKind | undefined {
         const init = this.initKBeans(baseDir);
         const declared = kbeansDeclaredInProperties(this.properties(baseDir));
         const defaultBean = this.properties(baseDir).get('jeka.kbean.default');
         const uses = (className: string) => init.defaultClassName === className
             || init.involvedClassNames.includes(className)
-            || declared.some(name => kbeanNameMatches(className, name))
-            || kbeanNameMatches(className, defaultBean);
+            || declared.some(name => kbeanNameOrFormerNameMatches(className, name))
+            || kbeanNameOrFormerNameMatches(className, defaultBean);
         if (uses(PROJECT_KBEAN)) {
             return 'project';
         }
-        if (uses(BASE_KBEAN)) {
+        if (JEKASRC_KBEANS.some(uses)) {
             return 'base';
         }
         if (fs.existsSync(path.join(baseDir, PROJECT_DEPS_FILE)) || looksLikeProject(baseDir)) {
@@ -302,15 +315,15 @@ export class JekaWorkspace implements vscode.Disposable {
     }
 
     /**
-     * Returns the KBean matching the name, among the local ones, then the cached classpath ones.
+     * Returns the KBean matching the name, among the local ones, then the cached classpath ones. Former names of
+     * renamed KBeans ('base' for 'jekasrc') are matched last, as JeKa does.
      */
     findKBean(baseDir: string, name: string): { className: string; local?: KBeanInfo } | undefined {
-        const local = this.localKBeans(baseDir).find(bean => kbeanNameMatches(bean.className, name));
-        if (local) {
-            return { className: local.className, local };
-        }
-        const className = this.cachedKBeanClasses(baseDir).find(cls => kbeanNameMatches(cls, name));
-        return className ? { className } : undefined;
+        const candidates: { className: string; local?: KBeanInfo }[] = [
+            ...this.localKBeans(baseDir).map(local => ({ className: local.className, local })),
+            ...this.cachedKBeanClasses(baseDir).map(className => ({ className })),
+        ];
+        return findKBeanClass(candidates, name, candidate => candidate.className);
     }
 
     /** All known KBean class names of the base: local ones, then cached classpath ones. */
@@ -471,7 +484,7 @@ export class JekaWorkspace implements vscode.Disposable {
                 continue;
             }
             if (className === init.defaultClassName || init.involvedClassNames.includes(className)
-                || declared.some(name => kbeanNameMatches(className, name))) {
+                || declared.some(name => kbeanNameOrFormerNameMatches(className, name))) {
                 void this.fetchDoc(baseDir, className);
             }
         }

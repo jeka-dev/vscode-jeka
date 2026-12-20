@@ -140,9 +140,10 @@ export class SyncService implements vscode.Disposable {
         const hadDotProject = fs.existsSync(path.join(baseDir, '.project'));
         // By default, JeKa writes Eclipse paths relative to the JEKA_USER_HOME classpath variable, which the
         // Java extension of VS Code doesn't define: absolute paths are required.
+        const logDuration = this.workspace.jekaNames(baseDir).logDuration;
         const baseArgs = ide === 'eclipse'
-            ? ['eclipse:', 'sync', 'useVarPath=false', '--duration', '--stacktrace']
-            : [`${ide}:`, 'sync', '--duration', '--stacktrace'];
+            ? ['eclipse:', 'sync', 'useVarPath=false', logDuration, '--stacktrace']
+            : [`${ide}:`, 'sync', logDuration, '--stacktrace'];
         if (location.childRelativePath) {
             baseArgs.push(`-cb=${location.childRelativePath}`);
         }

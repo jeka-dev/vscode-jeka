@@ -1,7 +1,8 @@
 /*
  * Reading of JeKa properties files, mirroring dev.jeka.core.tool.PropertiesHandler:
  * - a jeka.properties inherits the properties of the jeka.properties of its parent dirs, as long as each parent
- *   dir has one,
+ *   dir has one, and up to a dir declaring 'jeka.root=true' (JeKa 0.12+),
+ * - the jeka.local.properties of the build root (the topmost dir of this chain) overrides them,
  * - keys starting with '_' apply to the base dir declaring them only (the '_' is removed),
  * - keys starting with '+' append their value to the one of the parent,
  * - values are interpolated with '${xxx}', against env vars, then the properties, then the global properties.
@@ -15,6 +16,9 @@ export const PROPERTIES_FILE = 'jeka.properties';
 export const CMD_PREFIX = 'jeka.cmd.';
 export const CMD_APPEND = 'jeka.cmd._append';
 export const CHILD_BASES_PROP = 'jeka.child-bases';
+/** Uncommitted properties, read at the root of the build only. */
+export const LOCAL_PROPERTIES_FILE = 'jeka.local.properties';
+export const ROOT_PROP = 'jeka.root';
 
 /** A key/value entry of a properties file, with its position in the text. */
 export interface PropertyEntry {
@@ -210,11 +214,47 @@ export interface PropertiesReadOptions {
 export function readBaseProperties(baseDir: string, options: PropertiesReadOptions = {}): JekaProperties {
     const global = readGlobal(options);
     const merged = new Map<string, string>(global);
-    const fileProps = readRecursively(path.resolve(baseDir), true, options, global);
+    const dir = path.resolve(baseDir);
+    const localProps = readLocalProperties(dir, options, global);
+    const fileProps = readRecursively(dir, true, options, global, localProps);
+    for (const [key, value] of localProps) {
+        fileProps.set(key, value);
+    }
     for (const [key, value] of fileProps) {
         merged.set(key, value);
     }
     return new JekaProperties(merged, new Set(fileProps.keys()));
+}
+
+/**
+ * The root of the build containing the dir: the topmost dir of the chain of jeka.properties files, stopping at a dir
+ * declaring 'jeka.root=true', as PropertiesHandler#buildRoot.
+ */
+export function buildRoot(baseDir: string, options: PropertiesReadOptions = {}): string {
+    let result = path.resolve(baseDir);
+    let parent = path.dirname(result);
+    while (!isDeclaredRoot(readFile(path.join(result, PROPERTIES_FILE), options)) && parent !== result
+            && fileExists(path.join(parent, PROPERTIES_FILE), options)) {
+        result = parent;
+        parent = path.dirname(result);
+    }
+    return result;
+}
+
+/** Whether the raw properties of a jeka.properties declare 'jeka.root=true', with or without '_'. */
+function isDeclaredRoot(rawProps: Map<string, string>): boolean {
+    const value = rawProps.get(ROOT_PROP) ?? rawProps.get('_' + ROOT_PROP);
+    return value !== undefined && value.trim().toLowerCase() === 'true';
+}
+
+/** The jeka.local.properties of the build root, interpolated against env vars, itself and global properties. */
+function readLocalProperties(baseDir: string, options: PropertiesReadOptions,
+                             global: Map<string, string>): Map<string, string> {
+    const root = buildRoot(baseDir, options);
+    let raw = readFile(path.join(root, LOCAL_PROPERTIES_FILE), options);
+    raw = root === baseDir ? mergeUnderscore(raw) : withoutUnderscore(raw);
+    raw = resolvePlus(raw, new Map());
+    return interpolateAll(raw, new Map(), new Map(), global, options.env ?? process.env);
 }
 
 function readGlobal(options: PropertiesReadOptions): Map<string, string> {
@@ -238,17 +278,18 @@ function fileExists(file: string, options: PropertiesReadOptions): boolean {
 }
 
 function readRecursively(baseDir: string, origin: boolean, options: PropertiesReadOptions,
-                         global: Map<string, string>): Map<string, string> {
+                         global: Map<string, string>, localProps: Map<string, string>): Map<string, string> {
     const file = path.join(baseDir, PROPERTIES_FILE);
     let raw = readFile(file, options);
+    const declaredRoot = isDeclaredRoot(raw);
     raw = origin ? mergeUnderscore(raw) : withoutUnderscore(raw);
     let parentProps = new Map<string, string>();
     const parentDir = path.dirname(baseDir);
-    if (parentDir !== baseDir && fileExists(path.join(parentDir, PROPERTIES_FILE), options)) {
-        parentProps = readRecursively(parentDir, false, options, global);
-        raw = resolvePlus(raw, parentProps);
+    if (!declaredRoot && parentDir !== baseDir && fileExists(path.join(parentDir, PROPERTIES_FILE), options)) {
+        parentProps = readRecursively(parentDir, false, options, global, localProps);
     }
-    const interpolated = interpolateAll(raw, parentProps, global, options.env ?? process.env);
+    raw = resolvePlus(raw, parentProps);  // with no parent, '+my.prop' is read as 'my.prop'
+    const interpolated = interpolateAll(raw, localProps, parentProps, global, options.env ?? process.env);
     const result = new Map(parentProps);
     for (const [key, value] of interpolated) {
         result.set(key, value);
@@ -292,10 +333,11 @@ function resolvePlus(props: Map<string, string>, parentProps: Map<string, string
     return result;
 }
 
-function interpolateAll(raw: Map<string, string>, parentProps: Map<string, string>,
+/** References are resolved from env vars, the local properties, the file's own properties, its parents', then global ones. */
+function interpolateAll(raw: Map<string, string>, localProps: Map<string, string>, parentProps: Map<string, string>,
                         global: Map<string, string>, env: NodeJS.ProcessEnv): Map<string, string> {
     const lookup = (token: string): string | undefined =>
-        env[token] ?? raw.get(token) ?? parentProps.get(token) ?? global.get(token);
+        env[token] ?? localProps.get(token) ?? raw.get(token) ?? parentProps.get(token) ?? global.get(token);
     const result = new Map<string, string>();
     for (const [key, value] of raw) {
         result.set(key, interpolate(value, lookup));

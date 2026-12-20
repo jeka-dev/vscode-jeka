@@ -16,17 +16,20 @@ import {
 } from '../src/core/depTree';
 import { matchField, parseKBeanKey } from '../src/core/keys';
 import {
-    extractJkDoc, kbeanName, kbeanNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
+    BASE_KBEAN, isJeka012, isJekaVersionAtLeast, JEKASRC_KBEAN, jekaNames, kbeanFormerNames,
+} from '../src/core/jekaVersions';
+import {
+    extractJkDoc, findKBeanClass, kbeanName, kbeanNameMatches, kbeanNameOrFormerNameMatches, parseDocMd, parseJavaSource, parseKotlinSource, readInitKBeans,
     selectKBeans, splitClassName,
 } from '../src/core/kbeans';
 import { compareVersions, downloadRepos, findGroupModules, findVersions, moduleVersions, searchModules } from '../src/core/maven';
 import { isPlainVersion, parseDepsCoordinates } from '../src/core/depsFile';
 import {
     cmdShorthands, interpolate, JekaProperties, kbeansDeclaredInProperties, parsePropertyEntries, parseProperties,
-    readBaseProperties,
+    buildRoot, readBaseProperties,
 } from '../src/core/properties';
 import { findStandardProperty, isCoordinatesKey } from '../src/core/standardProperties';
-import { resolveTemplateArgs } from '../src/core/templates';
+import { BUILTIN_TEMPLATES, resolveTemplateArgs } from '../src/core/templates';
 import { completeJekaSrcEclipseFiles, hasJekaClasspath, JAVA_NATURE, readJekaSrcClasspath } from '../src/core/eclipse';
 
 const FIXTURES = path.join(__dirname, '..', '..', 'test', 'fixtures');
@@ -223,6 +226,37 @@ describe('properties', () => {
         assert.equal(props.get('b'), '2');
     });
 
+    it('stops inheritance at a dir declaring jeka.root=true', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka.properties'), 'a=1\njeka.classpath=x');
+        write(path.join(root, 'sample', 'jeka.properties'), '_jeka.root=true\n+jeka.classpath=y\nb=2');
+        write(path.join(root, 'sample', 'child', 'jeka.properties'), 'c=3');
+        const none = { globalFile: path.join(root, 'none') };
+        const sample = readBaseProperties(path.join(root, 'sample'), none);
+        assert.equal(sample.get('a'), undefined);
+        assert.equal(sample.get('jeka.classpath'), 'y', 'with no parent, +key is read as key');
+        const child = readBaseProperties(path.join(root, 'sample', 'child'), none);
+        assert.equal(child.get('b'), '2');
+        assert.equal(child.get('a'), undefined);
+        assert.equal(buildRoot(path.join(root, 'sample', 'child'), none), path.join(root, 'sample'));
+        assert.equal(buildRoot(root, none), root);
+    });
+
+    it('overrides properties with the jeka.local.properties of the build root', () => {
+        const root = tempDir();
+        write(path.join(root, 'jeka.properties'), 'a=1\nb=${a}-b');
+        write(path.join(root, 'jeka.local.properties'), 'a=local\n_own=root-only');
+        write(path.join(root, 'child', 'jeka.properties'), 'c=${a}');
+        write(path.join(root, 'child', 'jeka.local.properties'), 'a=ignored');
+        const none = { globalFile: path.join(root, 'none') };
+        const child = readBaseProperties(path.join(root, 'child'), none);
+        assert.equal(child.get('a'), 'local');
+        assert.equal(child.get('b'), 'local-b');
+        assert.equal(child.get('c'), 'local');
+        assert.equal(child.get('own'), undefined);
+        assert.equal(readBaseProperties(root, none).get('own'), 'root-only');
+    });
+
     it('uses global properties as fallback', () => {
         const root = tempDir();
         write(path.join(root, 'global.properties'), 'jeka.repos.download=https://my.repo\na=global');
@@ -307,6 +341,22 @@ describe('kbeans', () => {
         assert.ok(kbeanNameMatches('a.b.ProjectKBean', 'a.b.ProjectKBean'));
         assert.ok(kbeanNameMatches('a.b.Build', 'build'));
         assert.ok(!kbeanNameMatches('a.b.ProjectKBean', 'base'));
+    });
+
+    it('matches the former names of KBeans renamed in JeKa 0.12', () => {
+        assert.equal(kbeanName(JEKASRC_KBEAN), 'jekasrc');
+        assert.equal(kbeanName('dev.jeka.plugins.nodejs.NodejsKBean'), 'nodejs');
+        assert.deepEqual(kbeanFormerNames(JEKASRC_KBEAN), ['base']);
+        assert.deepEqual(kbeanFormerNames('dev.jeka.plugins.nodejs.NodejsKBean'), ['nodeJs']);
+        assert.ok(!kbeanNameMatches(JEKASRC_KBEAN, 'base'));
+        assert.ok(kbeanNameOrFormerNameMatches(JEKASRC_KBEAN, 'base'));
+        assert.ok(kbeanNameOrFormerNameMatches(JEKASRC_KBEAN, 'jekasrc'));
+        assert.ok(kbeanNameMatches(BASE_KBEAN, 'base'));
+        const id = (cls: string) => cls;
+        assert.equal(findKBeanClass([JEKASRC_KBEAN, 'x.ProjectKBean'], 'base', id), JEKASRC_KBEAN);
+        // A KBean whose current name is the former name of another one prevails, as in JeKa
+        assert.equal(findKBeanClass([JEKASRC_KBEAN, 'my.BaseKBean'], 'base', id), 'my.BaseKBean');
+        assert.equal(findKBeanClass([JEKASRC_KBEAN], 'nope', id), undefined);
     });
 
     it('splits class names', () => {
@@ -473,6 +523,7 @@ describe('keys', () => {
     });
 
     it('knows standard and coordinate properties', () => {
+        assert.ok(findStandardProperty('jeka.root'));
         assert.ok(findStandardProperty('jeka.jdk.21'));
         assert.ok(findStandardProperty('jeka.repos.download.headers.X-Token'));
         assert.equal(findStandardProperty('foo.bar'), undefined);
@@ -655,6 +706,24 @@ describe('cli', () => {
         assert.deepEqual(
             resolveTemplateArgs('base: scaffold scaffold.jekaVersion=${jeka.version}', '', false),
             ['base:', 'scaffold', 'scaffold.jekaVersion=NO']);
+        const script = BUILTIN_TEMPLATES.find(t => t.name === 'Script')!.args;
+        assert.deepEqual(resolveTemplateArgs(script, '0.12.0', false, 'jekasrc').slice(0, 2), ['jekasrc:', 'scaffold']);
+        assert.deepEqual(resolveTemplateArgs(script, '', false).slice(0, 2), ['base:', 'scaffold']);
+    });
+
+    it('chooses names according to the JeKa version', () => {
+        assert.equal(isJekaVersionAtLeast('0.12.0', '0.12.0'), true);
+        assert.equal(isJekaVersionAtLeast('0.11.83', '0.12.0'), false);
+        assert.equal(isJekaVersionAtLeast('1.0.0', '0.12.0'), true);
+        assert.equal(isJekaVersionAtLeast('0.12.1-SNAPSHOT', '0.12.0'), true);
+        assert.equal(isJekaVersionAtLeast('.', '0.12.0'), undefined);
+        assert.ok(isJeka012('0.12.0'));
+        assert.ok(!isJeka012('0.11.83', [JEKASRC_KBEAN]), 'jeka.version prevails');
+        assert.ok(isJeka012(undefined, ['x.ProjectKBean', JEKASRC_KBEAN]));
+        assert.ok(!isJeka012('.', [BASE_KBEAN]));
+        assert.ok(!isJeka012(undefined), 'former names work with every version');
+        assert.deepEqual(jekaNames(true), { jekasrcKBean: 'jekasrc', logDuration: '--log-duration' });
+        assert.deepEqual(jekaNames(false), { jekasrcKBean: 'base', logDuration: '--duration' });
     });
 });
 

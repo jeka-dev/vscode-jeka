@@ -13,7 +13,9 @@ import {
 } from './core/depTree';
 import { ClassFinder, kbeanClasspath } from './core/bytecode';
 import { readJekaSrcClasspath } from './core/eclipse';
-import { KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, Location, simpleName } from './core/kbeans';
+import {
+    KBeanField, KBeanInfo, KBeanMember, kbeanName, kbeanNameMatches, kbeanNameOrFormerNameMatches, Location, simpleName,
+} from './core/kbeans';
 import { cmdShorthands, CMD_PREFIX, kbeansDeclaredInProperties, parsePropertyEntries, PROPERTIES_FILE } from './core/properties';
 import { locateInClasspath, locateMethodInClasspath } from './javaNavigation';
 import { JekaRunner } from './runner';
@@ -327,7 +329,7 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
         }
         local.forEach(bean => add(bean.className));
         for (const className of cached) {
-            if (declared.some(name => kbeanNameMatches(className, name))) {
+            if (declared.some(name => kbeanNameOrFormerNameMatches(className, name))) {
                 add(className);
             }
         }
@@ -394,8 +396,9 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
     }
 
     /**
-     * Base dependencies come from 'base: depTreeAsXml'. Project ones come from 'project: depTreeAsXml', plus the
-     * classpath of jeka-src: the 'full' purpose of 'base: depTreeAsXml', as the IntelliJ plugin displays it.
+     * Base dependencies come from 'jekasrc: depTreeAsXml' ('base:' before JeKa 0.12). Project ones come from
+     * 'project: depTreeAsXml', plus the classpath of jeka-src: the 'full' purpose of 'jekasrc: depTreeAsXml', as the
+     * IntelliJ plugin displays it.
      */
     private resolveDependencies(node: DepsNode): Thenable<DependencyTrees | Error> {
         return vscode.window.withProgress({
@@ -414,13 +417,14 @@ export class JekaExplorer implements vscode.TreeDataProvider<Node>, vscode.Dispo
     }
 
     /**
-     * Trees of 'base: depTreeAsXml'. This command appeared in JeKa 0.11.73: before, and when it fails, the
-     * classpath of the last jeka-src compilation is used as 'full' purpose, flat. As this fallback is expected,
-     * the command runs silently and its error is only reported if there is no fallback.
+     * Trees of 'jekasrc: depTreeAsXml' ('base:' before JeKa 0.12). This command appeared in JeKa 0.11.73: before,
+     * and when it fails, the classpath of the last jeka-src compilation is used as 'full' purpose, flat. As this
+     * fallback is expected, the command runs silently and its error is only reported if there is no fallback.
      */
     private async baseTrees(baseDir: string): Promise<DependencyTrees | Error> {
         const supported = hasBaseDepTreeAsXml(this.workspace.properties(baseDir).get('jeka.version'));
-        const trees = supported ? await this.runDepTree(baseDir, 'base:', true) : undefined;
+        const kbean = this.workspace.jekaNames(baseDir).jekasrcKBean;
+        const trees = supported ? await this.runDepTree(baseDir, `${kbean}:`, true) : undefined;
         if (trees && !(trees instanceof Error)) {
             return trees;
         }

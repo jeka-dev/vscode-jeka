@@ -1,9 +1,12 @@
 /*
- * Parsing of the dependency trees printed by 'jeka project: depTreeAsXml' and 'jeka base: depTreeAsXml':
+ * Parsing of the dependency trees printed by 'jeka project: depTreeAsXml' and 'jeka jekasrc: depTreeAsXml'
+ * ('jeka base: depTreeAsXml' before JeKa 0.12):
  * <dependencies>
  *     <rootDependency purpose="compile">
  *         <dependency moduleId="..." declaredVersion="..." resolvedVersion="..." [evicted="true"]>...
  */
+
+import { isJekaVersionAtLeast } from './jekaVersions';
 
 export interface ResolvedDependency {
     moduleId: string;
@@ -42,16 +45,12 @@ export function dependenciesFromClasspath(entries: string[]): ResolvedDependency
 }
 
 /**
- * Whether the JeKa version of a base ('jeka.version' property) has 'base: depTreeAsXml', added in 0.11.73.
+ * Whether the JeKa version of a base ('jeka.version' property) has 'base: depTreeAsXml', added in 0.11.73
+ * (now 'jekasrc: depTreeAsXml').
  * Unknown versions (unset, '.', snapshots of branches) are assumed to have it.
  */
 export function hasBaseDepTreeAsXml(jekaVersion: string | undefined): boolean {
-    const m = /^\s*(\d+)\.(\d+)\.(\d+)/.exec(jekaVersion ?? '');
-    if (!m) {
-        return true;
-    }
-    const [major, minor, patch] = [m[1], m[2], m[3]].map(Number);
-    return major !== 0 || minor > 11 || (minor === 11 && patch >= 73);
+    return isJekaVersionAtLeast(jekaVersion, '0.11.73') ?? true;
 }
 
 /** Purpose of the jeka-src classpath, added to the ones of projects. */

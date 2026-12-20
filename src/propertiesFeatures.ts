@@ -6,9 +6,9 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { ClassFinder, kbeanClasspath } from './core/bytecode';
-import { KBeanInfo } from './core/kbeans';
+import { KBeanInfo, kbeanName, kbeanNameMatches } from './core/kbeans';
 import { matchField, parseKBeanKey } from './core/keys';
-import { parsePropertyEntries, PropertyEntry, PROPERTIES_FILE } from './core/properties';
+import { CMD_PREFIX, parsePropertyEntries, PropertyEntry, PROPERTIES_FILE } from './core/properties';
 import { findStandardProperty } from './core/standardProperties';
 import { locateInClasspath } from './javaNavigation';
 import { JekaWorkspace } from './workspace';
@@ -156,13 +156,14 @@ export class PropertiesDiagnostics implements vscode.Disposable {
         if (opening) {
             this.workspace.prefetchDocs(baseDir);
         }
+        const entries = parsePropertyEntries(document.getText());
+        const diagnostics = this.deprecatedNames(document, baseDir, entries);
         if (!vscode.workspace.getConfiguration('jeka').get<boolean>('diagnostics.unresolvedKBeanProperties', true)) {
-            this.collection.delete(document.uri);
+            this.collection.set(document.uri, diagnostics);
             return;
         }
-        const diagnostics: vscode.Diagnostic[] = [];
         const knownClasses = this.workspace.cachedKBeanClasses(baseDir);
-        for (const entry of parsePropertyEntries(document.getText())) {
+        for (const entry of entries) {
             const kbeanKey = parseKBeanKey(entry.key);
             if (!kbeanKey) {
                 continue;
@@ -195,5 +196,79 @@ export class PropertiesDiagnostics implements vscode.Disposable {
             }
         }
         this.collection.set(document.uri, diagnostics);
+    }
+
+    /**
+     * Flags the former names of renamed KBeans ('base' for 'jekasrc', 'nodeJs' for 'nodejs' since JeKa 0.12), which
+     * JeKa still accepts with a warning: in '@bean' keys, 'jeka.kbean.default' and 'bean:' tokens of commands.
+     */
+    private deprecatedNames(document: vscode.TextDocument, baseDir: string,
+                            entries: PropertyEntry[]): vscode.Diagnostic[] {
+        const result: vscode.Diagnostic[] = [];
+        const check = (name: string, line: number, start: number) => {
+            const found = this.workspace.findKBean(baseDir, name);
+            if (!found || kbeanNameMatches(found.className, name)) {
+                return;
+            }
+            const range = new vscode.Range(line, start, line, start + name.length);
+            const diagnostic = new vscode.Diagnostic(range,
+                `KBean name '${name}' is deprecated: use '${kbeanName(found.className)}' instead.`,
+                vscode.DiagnosticSeverity.Warning);
+            diagnostic.source = 'jeka';
+            diagnostic.code = DEPRECATED_KBEAN_NAME;
+            diagnostic.tags = [vscode.DiagnosticTag.Deprecated];
+            result.push(diagnostic);
+        };
+        for (const entry of entries) {
+            const lineText = document.lineAt(entry.line).text;
+            const kbeanKey = parseKBeanKey(entry.key);
+            if (kbeanKey) {
+                check(kbeanKey.bean, entry.line, lineText.indexOf('@', entry.keyStart) + 1);
+                continue;
+            }
+            const key = entry.key.replace(/^[_+]/, '');
+            const valueText = lineText.substring(entry.valueStart);
+            if (key === 'jeka.kbean.default') {
+                const name = valueText.trim();
+                if (name !== '') {
+                    check(name, entry.line, entry.valueStart + valueText.indexOf(name));
+                }
+            } else if (key.startsWith(CMD_PREFIX) || key.startsWith('jeka.program.build')) {
+                // 'bean:' tokens of the first line of the command
+                for (const m of valueText.matchAll(/(^|\s)([A-Za-z][\w$]*):(?=\s|$)/g)) {
+                    check(m[2], entry.line, entry.valueStart + m.index! + m[1].length);
+                }
+            }
+        }
+        return result;
+    }
+}
+
+const DEPRECATED_KBEAN_NAME = 'deprecated-kbean-name';
+
+/** Quick fix of deprecated KBean names: replaces them with the current one. */
+export class PropertiesCodeActionProvider implements vscode.CodeActionProvider {
+
+    static readonly metadata: vscode.CodeActionProviderMetadata = {
+        providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    };
+
+    provideCodeActions(document: vscode.TextDocument, _range: vscode.Range,
+                       context: vscode.CodeActionContext): vscode.CodeAction[] {
+        const result: vscode.CodeAction[] = [];
+        for (const diagnostic of context.diagnostics) {
+            const newName = diagnostic.code === DEPRECATED_KBEAN_NAME
+                ? /use '([^']+)' instead/.exec(diagnostic.message)?.[1] : undefined;
+            if (!newName) {
+                continue;
+            }
+            const action = new vscode.CodeAction(`Replace with '${newName}'`, vscode.CodeActionKind.QuickFix);
+            action.edit = new vscode.WorkspaceEdit();
+            action.edit.replace(document.uri, diagnostic.range, newName);
+            action.diagnostics = [diagnostic];
+            action.isPreferred = true;
+            result.push(action);
+        }
+        return result;
     }
 }

@@ -12,7 +12,8 @@ import { DepsDiagnostics } from './depsDiagnostics';
 import { installDistribution } from './distributions';
 import { BaseNode, CmdNode, DepNode, JekaExplorer, KBeanNode, MethodNode, openCommand } from './explorer';
 import {
-    PROPERTIES_SELECTOR, PropertiesDefinitionProvider, PropertiesDiagnostics, PropertiesHoverProvider,
+    PROPERTIES_SELECTOR, PropertiesCodeActionProvider, PropertiesDefinitionProvider, PropertiesDiagnostics,
+    PropertiesHoverProvider,
 } from './propertiesFeatures';
 import { JekaRunner, TASK_TYPE } from './runner';
 import { ScaffoldService } from './scaffold';
@@ -49,6 +50,8 @@ export function activate(context: vscode.ExtensionContext) {
             new CodeDependencyCompletionProvider(workspace, coordinates), '"', ':', '.'),
         vscode.languages.registerHoverProvider(PROPERTIES_SELECTOR, new PropertiesHoverProvider(workspace)),
         vscode.languages.registerDefinitionProvider(PROPERTIES_SELECTOR, new PropertiesDefinitionProvider(workspace)),
+        vscode.languages.registerCodeActionsProvider(PROPERTIES_SELECTOR, new PropertiesCodeActionProvider(),
+            PropertiesCodeActionProvider.metadata),
     );
 
     // Tasks
