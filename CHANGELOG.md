@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 Support of JeKa 0.12.0. Bases on JeKa 0.11 keep working.
 

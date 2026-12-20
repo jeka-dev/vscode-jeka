@@ -2,7 +2,7 @@
   "name": "jeka",
   "displayName": "JeKa",
   "description": "Support for the JeKa build tool: explorer of KBeans, commands and dependencies, run/debug, synchronization with the Java extension, project scaffolding and code completion.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "jeka-dev",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
